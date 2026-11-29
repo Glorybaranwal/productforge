@@ -8,7 +8,7 @@
   production real and safe to share
 - **In progress:** PF-064 (production deploy: code done on `launch`, pushed; awaiting the owner's steps in
   `docs/DEPLOY.md`); PF-010 (local Supabase via the CLI), PF-050 (Jira test import), PF-060 (J1, J2 pass; J3-J8 left);
-  PF-045, PF-080, PF-081, PF-086 and PF-088 are **done**
+  PF-045, PF-080, PF-081, PF-086 and PF-088 are **done**; **PF-067** (certificate verification: code done, waiting on the CA file)
 - **Branches (checked on GitHub, 2026-11-29):** `launch` and `m0-week9-plan` are **merged** (PRs #11, #12).
   Three of ours are open and pushed: **#13** `m0-auth-email` (PF-017 runbook, 1 commit, 2 files, independent of the
   others — mergeable on its own), **#14** `m0-api-keys` (PF-083, 21 commits, 48 files), **#15** `m0-rate-limit`
@@ -20,7 +20,9 @@
      them, in the Supabase dashboard.
   3. **Push the 2 commits on `m0-api-keys` and the 9 on `m0-rate-limit`**, so #14's CI turns green and #15 follows.
   4. **PF-084 (HTTP rate limits + `Retry-After`)** - the last Week 9 task, now unblocked by PF-083.
-  5. **PF-078** (rotate the secrets pasted in chat) and **PF-067** (verify the database certificate).
+  5. **PF-067** - download the CA from Supabase → Settings → Database → SSL Configuration to
+     `certs/supabase-prod-ca.crt`, then `pnpm db:check`. **PF-078** (rotate the secrets pasted in chat) is
+     deferred by the owner to after development.
   6. **PF-060 J3-J8**, then **PF-045** + **PF-063** (eval metrics and the full report).
   7. **PF-065** (README + demo), **PF-085**/**PF-086**/**PF-087** (follow-ups), **PF-080**/**PF-081** (minors),
      **PF-066** (major upgrades), **PF-054**/**PF-055** (stretch).
@@ -54,6 +56,7 @@ Newest first. One row per session.
 
 | Date | Tasks touched | Outcome | Notes for next session |
 | --- | --- | --- | --- |
+| 2026-11-29 (cont. 4) | PF-067 | Connections now verify the database's certificate and hostname (`verify-full`) instead of only encrypting. Confirmed first that Supabase signs with its own CA, not a public one, so bare `verify-full` against the system trust store would have broken every connection - the CA must be supplied. Fails closed: no CA means a remote connection refuses to open and says where to get it, rather than falling back to unverified. Verified by running the real module (8 cases) and by a TLS handshake against a local server: a wrong CA gives DEPTH_ZERO_SELF_SIGNED_CERT, a hostname mismatch ERR_TLS_CERT_ALTNAME_INVALID. Running it also caught `.trim()` stripping the PEM's trailing newline, which OpenSSL needs | PF-067 closes once the owner saves the CA to `certs/supabase-prod-ca.crt` and `pnpm db:check` passes. Then PF-087 (Jira read key), PF-089 (member names), PF-066 (major upgrades) |
 | 2026-11-29 (cont. 3) | PF-045, PF-078 | Mumbai was paused (free-tier idle expiry), which is why `db:migrate` failed with the pooler's "tenant or user not found" - not a config fault; the owner resumes it. eu-west-1 deleted. PF-078 deferred by the owner to after development, recorded. PF-045 closed on the reading that the report should **account for** all six PRD success metrics rather than print the subset an eval can reach: a new table gives each a target, a result and where it is measured. Only schema-valid output is measurable from a discovery eval; printing numbers for the other four would have been fabrication | Resume Mumbai, then `pnpm db:migrate` (0010, 0011, 0012) and `db:audit`. Next unblocked tasks: PF-067 (DB certificate), PF-087 (Jira read key), PF-089 (member names), PF-066 (major upgrades) |
 | 2026-11-29 (cont. 2) | PF-086, PF-089 | PF-086 closed. The security item first: `api_keys` had a table-level SELECT, so `secret_hash` rode along on any `select *` - RLS picks rows, never columns. The repository names its columns, `toApiKey` takes a row without the hash, and migration 0012 re-grants SELECT over the ten columns that are not it. That made `expectRlsRefusal` load-bearing, since it accepted any 42501 and a missing GRANT is 42501 too: split into policy and privilege helpers. Also clock-skew expiry (a browser clock a second fast refused the documented 366-day maximum), `refreshEpics` refusing mid-sweep, a real off-by-one-day in date hydration, `ownerLabel`'s unreachable branch, and three Task 3 UI gaps. Three items deliberately left with reasons; member names split out as **PF-089** | Push `m0-rate-limit` (8 commits), then merge #13, #14, #15. Migration 0012 must run before the api_keys UI is used. The jsdom assertions are still unexercised |
 | 2026-11-29 (cont.) | PF-080, PF-081, PF-088 | PF-080 closed: the zip guard's entry-count branch and the `onFile` upload path got their tests. Writing the zip tests turned up **PF-088** - the guard summed the *declared* sizes, so an entry declaring 10 bytes, compressed to 211, inflating to 200 000 was accepted. Fixed by measuring: `unpackedBytesWithin()` inflates under `maxOutputLength`, because arithmetic on the header cannot work (ADR-038 records why the two cheap options were rejected). PF-081's nine minors all settled: SSE buffer trim ate a byte off a partial frame; an unawaited promise masked real failures; the judge dropped its reason so the report said a bare "missed"; `tier2Status()` extracted; `empty:hidden` deleted as dead rather than worked around | Push `m0-rate-limit`, then merge #13, #14, #15 in order. Every pure-function assertion was checked by running the real code; the jsdom ones in `sources-upload.test.tsx` were not - that file is the one to look at if the suite goes red |

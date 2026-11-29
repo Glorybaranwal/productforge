@@ -548,6 +548,22 @@ check the server's certificate; checking it against Supabase's CA is PF-067. `db
 migrator (`scripts/db-migrate.mjs`, same bookkeeping table) because `drizzle-kit migrate` exited without printing the
 database's error.
 
+**Certificate verification, round 3 (PF-067, 2026-11-29):**
+- `require` encrypts but checks nothing: it stops a passive listener, not a machine that answers in the database's
+  place. Connections now use what Postgres calls `verify-full` — the certificate is checked against a CA and the
+  hostname has to match (`src/db/ssl.mjs`, `drizzle.config.ts`).
+- Supabase signs database certificates with **its own CA**, not a publicly trusted one, so the system trust store
+  cannot check them. The CA has to be supplied: `certs/supabase-prod-ca.crt` (downloaded from the project's
+  Settings → Database → SSL Configuration), or `DATABASE_CA_CERT_FILE`, or `DATABASE_CA_CERT` for a deploy host
+  that only takes single-line env vars. The file is git-ignored so a stale copy can't be mistaken for the live one.
+- **Fails closed:** with no CA, a remote connection throws and names where to get the certificate, rather than
+  falling back to an unverified one. A database on this machine is unaffected (it has no certificate to check).
+  `drizzle.config.ts` is the one exception: it returns no SSL option instead of throwing, because `pnpm db:generate`
+  reads the schema and never connects, and a drizzle-kit command that does connect then fails on its own — Supabase
+  refuses a plain connection, so that path is never an unverified one either.
+- Rejected: `NODE_EXTRA_CA_CERTS`. It widens trust for the whole process, including every outbound HTTPS call, to
+  verify one connection.
+
 ### ADR-024 — Hosting region: Mumbai (PF-018)
 **Status:** ACCEPTED · 2026-11-19 · decided by the user ("move it to Mumbai"), on Claude's recommendation
 **Decision:**

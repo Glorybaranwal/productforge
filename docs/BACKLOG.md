@@ -356,10 +356,12 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
 
 ---
 
-- [ ] **PF-067 — Verify the database's certificate** · Depends on: PF-018
+- [~] **PF-067 — Verify the database's certificate** · Depends on: PF-018
   - Connect with `verify-full` against Supabase's root CA (downloaded from the project's database settings and
     shipped with the app) instead of `require`, so a machine pretending to be the database is refused.
   - **Done when:** the app and `db:*` scripts connect with certificate checks on; a wrong CA fails clearly.
+  - Code done 2026-11-29 (`src/db/ssl.mjs`, `drizzle.config.ts`, ADR-023 round 3). Waiting on the owner to
+    download the CA to `certs/supabase-prod-ca.crt`; until it is there, a remote connection refuses to open.
 
 ## Week 7 — Data into Postgres
 
