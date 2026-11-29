@@ -545,7 +545,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     usage and an early stop.
   - *2026-11-22:* built (`tests/ai-evals/token-cap.ts`, `global-setup.ts`); 11 unit tests, red-green checked.
 
-- [ ] **PF-085 — `db:seed` hardening and tests** · Module 1 (projects) · branch `m1-seed-tests` ·
+- [x] **PF-085 — `db:seed` hardening and tests** · Module 1 (projects) · branch `m1-seed-tests` ·
       Depends on: PF-064
   - From the PF-064 whole-branch review. The seed is exercised only in store mode and `scripts/db-seed.ts` has no
     test of its own, which is why a script that could not load passed every check.
@@ -556,6 +556,19 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Exclude `REJECTED` stories from the backlog need-check, so a project with rejected stories stops re-running it.
   - Cover the resume branches that have no test: a PRD draft with no approval, and stories with no sprints.
   - **Done when:** each item above is done or has a reason noted here, and one test fails if the seed script
+  - **Done 2026-11-29.** `tests/integration/scripts/db-seed.test.ts` runs the real script in a child process, so a
+    module-resolution break fails a test instead of a deploy - the script must stay CommonJS, and nothing else
+    imports it, which is why a script that could not load passed every check. It covers the `DATA_DRIVER` refusal and
+    argument parsing (no `--email`, `--email` with no value, `--email` after another argument).
+  - Step-name wrapping and `AppError` code and `details` preservation are covered by failing a step through
+    `sourceRepository.insert`, with the plain-`Error` case keeping the original as its `cause`.
+  - The need-check now ignores `REJECTED` stories, as `stories/service.ts` already does. The bug needed a story
+    added by hand (which carries no criteria or tasks) and then rejected - a generated story keeps its criteria when
+    rejected, so it was never the trigger. A regression test builds exactly that state.
+  - Both resume branches now have a test: a PRD generated but never approved, and stories with no sprints.
+  - **Reason noted, not done:** the unknown-email message has no test. It is reached only after a successful
+    `auth.users` lookup, so covering it needs a live database, like the rest of `tests/integration/db`. The argument
+    parsing that guards it is covered above.
     stops loading.
 
 ## Week 9 — Access control and abuse limits (2026-11-22)
