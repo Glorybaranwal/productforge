@@ -11,11 +11,14 @@
   PF-045, PF-080, PF-081, PF-086 and PF-088 are **done**; **PF-067** (certificate verification: code done, waiting on the CA file); **PF-089** is **done**
 - **New migration:** **0013** (member display name) needs `pnpm db:migrate`
 
-- **Branches (checked on GitHub, 2026-11-29):** `launch` and `m0-week9-plan` are **merged** (PRs #11, #12).
-  Three of ours are open and pushed: **#13** `m0-auth-email` (PF-017 runbook, 1 commit, 2 files, independent of the
-  others — mergeable on its own), **#14** `m0-api-keys` (PF-083, 21 commits, 48 files), **#15** `m0-rate-limit`
-  (PF-084 + PF-080; contains #14 entirely). **#16** is Dependabot's. Merge order: #13 any time, then #14, then #15.
-  Claude still cannot push — the VM's proxy refuses GitHub (403).
+- **Branches (checked on GitHub, 2026-11-29, 20:30):** merged into `main`: `launch` and `m0-week9-plan` (#11, #12),
+  Dependabot's #16, `m0-auth-email` (#13), `m0-api-keys` (#14), **`m0-db-tls` (#18, PF-067)** and
+  **`m5-export-read-key` (#19, PF-087)**. Open: **#17** `m0-rate-limit` (PF-084, PF-080, PF-089; `main` merged in,
+  CI red twice and fixed twice — see the session log). Not yet pushed: **`m1-seed-tests`** (PF-085, 4 commits) and
+  **`m5-export-two-step`** (PF-054, 3 commits); both were rebased onto this `main` once #18 and #19 landed, so each
+  sits directly on it and neither stacks on the other. They both add a session-log row, so whichever merges second
+  conflicts in `docs/STATUS.md` — keep both rows.
+  Claude still cannot push — the VM's proxy refuses GitHub (403) — so the owner pushes.
 - **Next up, in priority order:**
   1. **PF-064** - merge `launch`, then the owner's steps in `docs/DEPLOY.md`, then the smoke test.
   2. **PF-017 (auth emails)** - the launch blocker. Steps are written in `docs/DEPLOY.md`; only the owner can do
