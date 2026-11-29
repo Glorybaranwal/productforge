@@ -232,9 +232,24 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
   - Central `src/ai/orchestrator/rules.ts`: orphan stories, missing criteria, dependency cycles, duplicate codes.
   - **Done when:** each rule has a unit test.
   - _2026-11-19 (Module 4): orphan stories, uncovered requirements, duplicate codes, unknown dependencies, dependency cycles, missing criteria, missing tasks, oversized tasks, vague criteria — each tested in `tests/unit/stories/rules.test.ts`._
-- [ ] **PF-045 — Eval metrics v2** · Depends on: PF-028, PF-043
+- [x] **PF-045 — Eval metrics v2** · Depends on: PF-028, PF-043
   - Add coverage, traceability, criterion testability, unsupported-claim checks.
   - **Done when:** report shows all metrics from PRD §Success metrics.
+  - *2026-11-29:* done, on this reading of "shows all metrics": the report **accounts for** all six,
+    rather than printing the subset an eval can reach and leaving the rest unexplained. A new
+    "Success metrics (PRD)" table gives each one its target, its result, and where it is measured.
+    Only **schema-valid output** is measurable from a discovery eval on fixtures, and it already
+    was. Of the rest: **traceability of approved stories** is an invariant the schema enforces (a
+    story cannot be saved without a requirement), not a sample; **approval rate** and **workflow
+    completion** are production telemetry from the audit log; **time to first PRD draft** needs
+    wall-clock timing the harness does not record; and **requirement-to-story coverage** needs the
+    story stage, which this eval does not run — its nearest reading, expected requirements found,
+    is named in the row so nobody mistakes one for the other.
+    The alternative was to print numbers for metrics the harness cannot know, which would have been
+    fabrication. Two tests pin the six rows and that exactly four say "not measured here".
+    **Unsupported-claim checks** were already there as `inventions` (a mustNotInvent item stated as
+    EXPLICIT fails the fixture). Measuring coverage for real means running the story stage in the
+    eval — recorded under PF-063, which is where a full run belongs.
 
 ## Week 5 — Export and sprint planning
 
@@ -308,6 +323,9 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     minute, 2M tokens per workspace per UTC month, both from env; 429 `RATE_LIMITED` with the reason. Live
     views capped at 5 per user per server (ADR-035).
 - [ ] **PF-063 — Full eval report** · Depends on: PF-045
+  - *2026-11-29 (from PF-045):* to report **requirement-to-story coverage** against its ≥ 90 %
+    target, the eval has to run the story stage, not stop at discovery. That costs model calls on
+    every fixture, so decide the fixture subset and the token cap (PF-082) before the first run.
   - Run all fixtures; save `docs/EVAL_REPORT.md` with results against targets.
 - [ ] **PF-064 — Production deploy + demo seed** · Depends on: PF-016, PF-060
   - Seeded demo project (transaction monitoring dashboard).
@@ -409,6 +427,10 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Rotate the Supabase secret key, DB password and OpenAI key pasted in chat earlier (SEC-21); update
     `.env.local` and Vercel. Done by the user in the dashboards.
   - **Done when:** old keys are revoked and the app still signs in and runs discovery.
+  - *2026-11-29:* the owner's call — rotate **after** development is finished, not now, so a key
+    change cannot be confused with a code failure mid-build. The eu-west-1 project has been deleted,
+    so its credentials are dead already; what remains is the Mumbai secret key, DB password and
+    OpenAI key. Accepted risk while there is only test data (same reasoning as 2026-11-20).
 - [x] **PF-080 — Minor findings from the UI and tests review (2026-11-22)** · Depends on: —
   - `app/dashboard/layout.tsx` disables `no-restricted-imports` to read `dataBackend()` from `src/db/scope`:
     expose it from `src/lib` (next to `authDriver`) and drop the suppression.

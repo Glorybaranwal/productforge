@@ -121,3 +121,38 @@ describe("tier2Status (ADR-010)", () => {
     expect(tier2Status(false, "openai")).toBe("ran");
   });
 });
+
+describe("PRD success metrics in the report (PF-045)", () => {
+  const score = scoreDiscovery(fixture, output, 1, []);
+  const report = () =>
+    renderReport(summarize([score]), [score], {
+      provider: "p",
+      model: "gpt-4.1",
+      date: "2026-11-29",
+      quick: false,
+      tier2: "ran",
+    });
+
+  it("accounts for every metric in PRD §Success metrics, not just the ones it can measure", () => {
+    const out = report();
+    for (const metric of [
+      "Schema-valid AI output",
+      "Requirement-to-story coverage",
+      "Traceability of approved stories",
+      "AI artifact approval rate",
+      "Workflow completion",
+      "Time to first PRD draft",
+    ])
+      expect(out, metric).toContain(`| ${metric} |`);
+    expect(out).toContain("| Metric | Target | Result | Where it is measured |");
+  });
+
+  it("says where an unmeasurable metric comes from instead of inventing a number", () => {
+    const out = report();
+    // Four of the six are production telemetry or an invariant; a fixture eval cannot know them,
+    // and a number in those cells would be a fabrication.
+    expect(out.match(/not measured here/g)?.length).toBe(4);
+    expect(out).toContain("enforced, not sampled");
+    expect(out).toContain("Production: projects reaching export against projects started");
+  });
+});

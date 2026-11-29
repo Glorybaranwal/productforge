@@ -116,6 +116,52 @@ export function tokenLines(
   ];
 }
 
+/**
+ * Every metric in PRD §Success metrics, so the report accounts for the whole list instead of
+ * quietly showing the subset an eval can reach (PF-045).
+ *
+ * Only one is measurable from a discovery eval on fixtures. Of the rest, one is an invariant the
+ * schema enforces rather than a sample, and the others are production telemetry. Saying where each
+ * is measured is more use than a blank cell, and far more use than a number this harness could not
+ * have known.
+ */
+function prdMetricRows(summary: EvalSummary): string[] {
+  const rows: [string, string, string, string][] = [
+    ["Schema-valid AI output", "≥ 95 %", pct(summary.schemaValidRate), "This eval (blocking gate)"],
+    [
+      "Requirement-to-story coverage",
+      "≥ 90 %",
+      "not measured here",
+      `The product's traceability matrix. This eval stops at discovery, so its nearest reading is expected requirements found, ${pct(summary.requirementRecall)}`,
+    ],
+    [
+      "Traceability of approved stories",
+      "100 %",
+      "enforced, not sampled",
+      "A story cannot be saved without at least one requirement (CLAUDE.md §7.5); the traceability page lists any gap",
+    ],
+    [
+      "AI artifact approval rate",
+      "≥ 80 %",
+      "not measured here",
+      "Production: approved rows against generated ones in the audit log",
+    ],
+    [
+      "Workflow completion",
+      "≥ 95 %",
+      "not measured here",
+      "Production: projects reaching export against projects started",
+    ],
+    [
+      "Time to first PRD draft",
+      "< 2 min",
+      "not measured here",
+      "Needs the PRD stage and wall-clock timing; this harness records tokens, not latency",
+    ],
+  ];
+  return rows.map(([metric, target, result, where]) => `| ${metric} | ${target} | ${result} | ${where} |`);
+}
+
 export function renderReport(
   summary: EvalSummary,
   scores: FixtureScore[],
@@ -144,6 +190,12 @@ export function renderReport(
     `Provider: **${meta.provider}** · model: \`${meta.model}\` · scoring: ADR-010 Tier 1 (content-word match) + Tier 2 judge prompt \`${JUDGE_PROMPT_VERSION}\`. ${TIER2_TEXT(meta.tier2, meta.model)}.`,
     "",
     ...tokenLines(meta.tokens, meta.stopped),
+    "## Success metrics (PRD)",
+    "",
+    "| Metric | Target | Result | Where it is measured |",
+    "| --- | --- | --- | --- |",
+    ...prdMetricRows(summary),
+    "",
     "## Summary",
     "",
     "| Metric | Result | Gate |",
