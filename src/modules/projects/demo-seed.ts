@@ -143,7 +143,11 @@ export async function seedDemoProject(
       "generate backlog",
       async () => {
         const { stories } = await backlog();
-        return stories.length === 0 || stories.some((s) => !s.criteria.length || !s.tasks.length);
+        // A rejected story is not part of the backlog and keeps no criteria or tasks of its own, so
+        // counting it here left the check true for ever: every run regenerated the backlog of a
+        // project that had one (PF-085). `stories/service.ts` filters it the same way.
+        const live = stories.filter((s) => s.status !== "REJECTED");
+        return live.length === 0 || live.some((s) => !s.criteria.length || !s.tasks.length);
       },
       async () =>
         failedRun(
