@@ -7,18 +7,22 @@
 - **Phase:** Week 8/9 — the pipeline is built and every module's data is in Postgres; the remaining work is making
   production real and safe to share
 - **In progress:** PF-064 (production deploy: code done on `launch`, pushed; awaiting the owner's steps in
-  `docs/DEPLOY.md`); PF-010 (local Supabase via the CLI), PF-050 (Jira test import), PF-060 (J1, J2 pass; J3-J8 left)
-- **Four branches wait on the developer**, stacked in this merge order: `launch` (PF-075 closure + PF-064),
-  `m0-week9-plan` (Week 9 plan + ADR-036), `m0-auth-email` (PF-017 runbook), `m0-api-keys` (PF-083, 30 commits).
-  The first two are pushed; the last two are not. Claude cannot push — the VM's proxy refuses GitHub.
+  `docs/DEPLOY.md`); PF-010 (local Supabase via the CLI), PF-050 (Jira test import), PF-060 (J1, J2 pass; J3-J8 left);
+  PF-080 (3 of 5 review findings done, a 4th part-done; the zip and `onFile` tests wait on a run)
+- **Five branches wait on the developer**, stacked in this merge order: `launch` (PF-075 closure + PF-064),
+  `m0-week9-plan` (Week 9 plan + ADR-036), `m0-auth-email` (PF-017 runbook), `m0-api-keys` (PF-083, 30 commits),
+  `m0-rate-limit` (PF-084, plus the PF-084 grants fix and four PF-080 commits).
+  The first two are pushed; the rest are not. Claude cannot push — the VM's proxy refuses GitHub.
 - **Next up, in priority order:**
   1. **PF-064** - merge `launch`, then the owner's steps in `docs/DEPLOY.md`, then the smoke test.
   2. **PF-017 (auth emails)** - the launch blocker. Steps are written in `docs/DEPLOY.md`; only the owner can do
      them, in the Supabase dashboard.
-  3. **PF-084 (HTTP rate limits + `Retry-After`)** - the last Week 9 task, now unblocked by PF-083.
-  4. **PF-078** (rotate the secrets pasted in chat) and **PF-067** (verify the database certificate).
-  5. **PF-060 J3-J8**, then **PF-045** + **PF-063** (eval metrics and the full report).
-  6. **PF-065** (README + demo), **PF-085**/**PF-086**/**PF-087** (follow-ups), **PF-080**/**PF-081** (minors),
+  3. **The two failing tests on `m0-rate-limit`** - one was `api_keys` missing from the pinned privileges map
+     (fixed, unverified); the second is still unidentified. Run `pnpm test 2>&1 | tee _to_delete/test-output.txt`.
+  4. **PF-084 (HTTP rate limits + `Retry-After`)** - the last Week 9 task, now unblocked by PF-083.
+  5. **PF-078** (rotate the secrets pasted in chat) and **PF-067** (verify the database certificate).
+  6. **PF-060 J3-J8**, then **PF-045** + **PF-063** (eval metrics and the full report).
+  7. **PF-065** (README + demo), **PF-085**/**PF-086**/**PF-087** (follow-ups), **PF-080**/**PF-081** (minors),
      **PF-066** (major upgrades), **PF-054**/**PF-055** (stretch).
 - **Live preview:** https://claude.ai/artifact/UAKA9Kf7A8vRiXNyGbhkWo
 - **Blockers:** tests can't run inside Claude's link to the Mac, so `pnpm lint`, `pnpm typecheck` and `pnpm test`
@@ -49,6 +53,7 @@ Newest first. One row per session.
 
 | Date | Tasks touched | Outcome | Notes for next session |
 | --- | --- | --- | --- |
+| 2026-11-29 | PF-080, PF-084 | Two tests were failing on `m0-rate-limit`. One found and fixed: PF-083 added `api_keys`, so the exact table-privileges map in `rls-grants.test.ts` no longer matched (table-level SELECT + INSERT; the UPDATE is a column grant and is not reported there). The second is still unidentified - only the tail of the run was available. PF-080 taken up as the one open task with no dependencies: `dataBackend()` moved to `src/lib/data-backend.ts` so the dashboard layout stops pulling the database client in to read one env var and drops its lint suppression; length guards before three vacuous `.every(...)`; `vi.stubEnv` / `vi.unstubAllEnvs` in three test files; the change-request group in `planning-data.test.ts` builds its proposal in `beforeAll` so `-t` and `.only` work; new `tests/unit/ai/blocks.test.ts` for the §7.8 untrusted block, its assertions checked against the real implementation. Full eslint and tsc clean | **Run the suite.** Nothing here has been under vitest. Then identify the second failure; the zip-inflation and `onFile` tests are the rest of PF-080 |
 | 2026-11-23 | PF-083, PF-017, PF-086, PF-087 | PF-083 built and closed across three reviewed tasks (table + RLS + repository; mint/verify/enforce; settings screen). Whole-branch review READY WITH FIXES, 0 Critical; all 3 Important fixed. Enforcement turned out to need HTTP method, not the role ceiling ADR-036 specified, because member writes have no role check — two ADR-036 follow-ups record that and the rest. A key cannot approve: six writers of APPROVED guarded, the sixth found only by re-deriving the set a different way. PF-017's owner steps written down, with the email template corrected from `{{ .SiteURL }}` to `{{ .RedirectTo }}`. Tracker sheet synced (rev 25 -> 27) | **Nothing on these branches has been run:** vitest cannot start in Claude's VM, so every test is unexecuted and the settings page has never rendered. Run `pnpm install`, then lint, typecheck and test on the Mac; push `m0-auth-email` and `m0-api-keys`; merge the four branches in order; then PF-017 and PF-084 |
 | 2026-11-22 | PF-064, PF-083, PF-085 | Whole-branch review of `launch`: 0 Critical, 4 Important, all fixed. The seed could never have run (top-level `await` in a CommonJS package forces ESM; Next 16 has no `exports`, so the `next/headers` reached through `workspaces/service` could not resolve) — body moved into `main()` and `getSession` imported lazily, which drops `next/headers` from the script's graph. Runbook rollback step pointed at a deployment that 500s; smoke test was silent about PF-017. Planned Week 9 from the user's auth brief: ADR-036 (JWT sessions unchanged, member-bound API keys, three limiting tiers), PF-083 + PF-084. PF-017 raised to a launch blocker; milestone table corrected; PF-085 added for the seed's test gaps | The developer runs `pnpm install --frozen-lockfile` and one `pnpm db:seed` (neither can run in Claude's VM), then pushes `launch` and `m0-week9-plan`. Then the owner's steps in `docs/DEPLOY.md`, then PF-017, then PF-083 |
 | 2026-11-22 | PF-075, PF-060 | PF-075 closed: Postgres-only mode checked on Mumbai (all pages + endpoints 200, write path + live progress OK, data file untouched). Playwright J1/J2 pass on the Mac. Branch `m0-platform` ready for its pull request to `main` | Merge the PR once CI is green; then PF-064 (production deploy) is unblocked |
