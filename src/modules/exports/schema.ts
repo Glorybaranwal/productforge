@@ -12,11 +12,33 @@ export const JIRA_TARGET_LABELS: Record<JiraTarget, string> = {
   datacenter: "Jira Data Center",
 };
 
+/**
+ * Some Jira Cloud sites will not link a story to an epic created in the same CSV: the importer
+ * resolves the link on the issue key, which the epic does not have until it exists (Atlassian's own
+ * guidance is to import top-level issues first, and JRACLOUD-92272 is open on parent linking). So
+ * the export can be split: `epics` first, then `children`, whose Parent column holds the keys the
+ * epics were given (PF-054). `all` is the single file, which works where the site links correctly.
+ */
+export const JIRA_STEPS = ["all", "epics", "children"] as const;
+export type JiraStep = (typeof JIRA_STEPS)[number];
+export const JIRA_STEP_LABELS: Record<JiraStep, string> = {
+  all: "One file",
+  epics: "Step 1 — epics only",
+  children: "Step 2 — stories and sub-tasks",
+};
+
 export const JiraExportOptions = z.object({
   format: z.enum(["csv", "json"]).default("csv"),
   target: z.enum(JIRA_TARGETS).default("cloud"),
   /** Technical tasks become sub-tasks of their story. */
   includeTasks: z.boolean().default(true),
+  step: z.enum(JIRA_STEPS).default("all"),
+  /**
+   * An epic's ProductForge code (`EP-01`) to the Jira key it was given by the `epics` import, so
+   * the `children` file's Parent column arrives filled in. Left out, that column is blank and the
+   * PM pastes the keys in beside the `ProductForge Epic` column, which names the epic for each row.
+   */
+  epicKeys: z.record(z.string(), z.string().trim().min(1).max(40)).default({}),
   /** The sub-task type's name on the Jira site ("Sub-task" by default; some Cloud sites say "Subtask"). */
   subtaskType: z
     .string()
@@ -39,12 +61,16 @@ export const JiraExportQuery = z
     format: z.string().optional(),
     target: z.string().optional(),
     includeTasks: z.enum(["true", "false"]).optional(),
+    step: z.string().optional(),
     subtaskType: z.string().optional(),
   })
   .transform((q) => ({
     ...(q.format === undefined ? {} : { format: q.format }),
     ...(q.target === undefined ? {} : { target: q.target }),
     ...(q.includeTasks === undefined ? {} : { includeTasks: q.includeTasks === "true" }),
+    ...(q.step === undefined ? {} : { step: q.step }),
+    // `epicKeys` is deliberately not here: a map does not belong in a query string, and the GET is
+    // for automation, which fills Parent through the API rather than by pasting (PF-054).
     ...(q.subtaskType === undefined ? {} : { subtaskType: q.subtaskType }),
   }))
   .pipe(JiraExportOptions);
