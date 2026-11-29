@@ -132,6 +132,7 @@ describe("backlog in Postgres (PF-073)", () => {
       .select()
       .from(technicalTasks)
       .where(eq(technicalTasks.storyId, story.id));
+    expect(tasks.length).toBeGreaterThan(0);
     expect(tasks.every((t) => t.status === "APPROVED")).toBe(true);
   });
 

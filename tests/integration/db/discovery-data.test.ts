@@ -107,6 +107,7 @@ describe("discovery data in Postgres (PF-070)", () => {
       await resolveQuestion(dev, q.id, { state: "skipped" });
     const confirmed = await confirmRequirements(ana, alpha);
     expect(confirmed.discovery).toMatchObject({ status: "confirmed", confirmedBy: "Ana" });
+    expect(confirmed.requirements.length).toBeGreaterThan(0);
     expect(confirmed.requirements.every((r) => r.status === "APPROVED")).toBe(true);
     const [row] = await h.db.select().from(discoveries).where(eq(discoveries.projectId, alpha));
     expect(row!.status).toBe("confirmed");

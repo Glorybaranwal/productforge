@@ -416,7 +416,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Rotate the Supabase secret key, DB password and OpenAI key pasted in chat earlier (SEC-21); update
     `.env.local` and Vercel. Done by the user in the dashboards.
   - **Done when:** old keys are revoked and the app still signs in and runs discovery.
-- [ ] **PF-080 — Minor findings from the UI and tests review (2026-11-22)** · Depends on: —
+- [~] **PF-080 — Minor findings from the UI and tests review (2026-11-22)** · Depends on: —
   - `app/dashboard/layout.tsx` disables `no-restricted-imports` to read `dataBackend()` from `src/db/scope`:
     expose it from `src/lib` (next to `authDriver`) and drop the suppression.
   - Add `expect(arr.length).toBeGreaterThan(0)` before each `.every(...)` in discovery-data, planning-data and
@@ -429,6 +429,21 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     prompt-injection test that source text stays inside the untrusted-data block; the `onFile` upload path in
     `sources-panel.tsx` (sends `FormData`).
   - **Done when:** each item above is done or has a reason noted here.
+  - *2026-11-29:* first, second and fourth items done. `dataBackend()` moved to
+    `src/lib/data-backend.ts` (re-exported from `src/db/scope.ts`), so the layout no longer pulls the
+    database client into its graph and the suppression is gone. Length guards added before the three
+    unguarded `.every(...)` calls (`discovery-data:77` already had one). `vi.stubEnv` /
+    `vi.unstubAllEnvs` replace the `delete process.env...` in `budget.test.ts`, `route-matrix.test.ts`
+    and `api-keys.test.ts` (the third had the same defect, added after the review).
+    Third item, partly: the change-request group in `planning-data.test.ts` now builds its proposal in
+    a `beforeAll`, so `-t` and `.only` work on any one of its four tests. The rest of the sequential
+    shape in the three `*-data` files is left alone on purpose — each `it` advances one pipeline
+    narrative, and making every one self-sufficient would re-run discovery, PRD and backlog generation
+    per test, in the suites that are already the slowest.
+    Fifth item, partly: `tests/unit/ai/blocks.test.ts` covers the prompt-injection case — `block()` is
+    the whole §7.8 mechanism and had no test; its assertions were checked against the real
+    implementation. **Still open:** the inflating-entry zip test and the `onFile` upload path in
+    `sources-panel.tsx`. Both need a run to be worth adding, and vitest cannot start in Claude's VM.
 
 - [ ] **PF-081 — Deferred minors from the final review (2026-11-22)** · Depends on: —
   - `run-progress.test.ts:74`: `slice(lastIndexOf + 2)` misbehaves when there is no frame boundary (latent, can only cause a false failure).
@@ -513,7 +528,8 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     create and on unmount, the empty-state wording); client-clock expiry refusing 366 days when the clock runs
     ahead; `ownerLabel`'s dead branch; and date hydration.
   - **A key shares its owner's 5-open-stream cap** on `GET /api/projects/:id/runs/live`, so a busy key can lock
-    the human out of their own dashboard. Fold into PF-084's counters rather than fixing separately.
+    the human out of their own dashboard. **Done in PF-084** by re-keying the cap on the principal; it stays a
+    concurrency cap and is not folded into the counters (ADR-037).
   - **Member names:** an owner or admin sees another member's key as `Member <first 8 of userId>`, because no
     member directory exists. Needs a backend lookup before the UI can show a name.
   - **Done when:** each item is done or has a reason noted here.
@@ -544,8 +560,17 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Done when:** a unit test shows a window counting and resetting; an integration test gets 429 with a
     `Retry-After` header on the 11th upload inside a minute; two separate contexts share one counter (PGlite);
     the AI budget's 429 carries the header.
-  - Follow-up noted, not in scope: the live-view cap is 5 per user **per server**, so it is approximate too — move
-    it onto the same counters if it ever matters.
+  - *2026-11-23:* counter done (ADR-037): `rate_limit_hits` + migration 0011 + `src/lib/rate-limit.ts`,
+    admin-written with every grant revoked, a one-statement upsert (25 concurrent calls → exactly 10 allowed),
+    failing open with `logger.error`, and `Retry-After` on every `RATE_LIMITED` — including the AI budget's
+    monthly 429, which had been inheriting a misleading 60 seconds when that budget resets on the 1st.
+    Left: classifying each request and applying the limit (Task 2).
+  - Follow-up noted, not in scope: the live-view cap stays an in-memory **concurrency** cap, re-keyed by
+    principal so a key no longer consumes its owner's five slots. It is deliberately *not* moved onto the
+    counters: a fixed-window counter counts opens per minute, which is not what that cap means (ADR-037).
+  - Follow-up: a pool-level `statement_timeout` on the admin client in place of the 2 s client-side race, so an
+    abandoned counter query cannot retain its pooled connection. Needs a run to see what a cap would do to
+    `db:audit` and `db:check`, which share that pool.
 
 ## Later (not scheduled)
 

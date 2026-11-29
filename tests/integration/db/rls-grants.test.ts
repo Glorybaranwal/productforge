@@ -67,6 +67,8 @@ describe("table privileges (ADR-023)", () => {
       technical_tasks: write,
       workspace_members: write,
       workspaces: write,
+      // No rate_limit_hits: it is written only through adminDb(), so every privilege is revoked from
+      // `authenticated` and `anon` and the table must not appear here at all (ADR-037).
     });
   });
 

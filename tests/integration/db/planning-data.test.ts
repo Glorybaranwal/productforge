@@ -89,6 +89,7 @@ describe("sprints in Postgres (PF-074)", () => {
     expect(board.settings).toMatchObject({ velocity: 10, startDate: "2026-12-07", saved: true });
     expect(board.sprints.length).toBeGreaterThan(0);
     const rows = await h.db.select().from(sprints).where(eq(sprints.projectId, alpha));
+    expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((s) => s.workspaceId === WS.ana && s.capacityPoints === 10)).toBe(true);
   });
 
@@ -113,8 +114,14 @@ describe("sprints in Postgres (PF-074)", () => {
 });
 
 describe("requirement changes in Postgres (PF-074)", () => {
-  it("proposes and analyses a change as CR-01", async () => {
-    const result = await proposeChange(
+  /**
+   * The proposal is this group's fixture rather than the first test's side effect, so `-t` and
+   * `.only` can run any one of these on its own (PF-080). Order in a full run is unchanged: a
+   * `beforeAll` runs where the first `it` used to.
+   */
+  let proposed: Awaited<ReturnType<typeof proposeChange>>;
+  beforeAll(async () => {
+    proposed = await proposeChange(
       ana,
       alpha,
       {
@@ -126,8 +133,11 @@ describe("requirement changes in Postgres (PF-074)", () => {
       },
       null,
     );
-    changeId = result.changeId;
-    expect(result).toMatchObject({ code: "CR-01", run: { status: "succeeded" } });
+    changeId = proposed.changeId;
+  });
+
+  it("proposes and analyses a change as CR-01", async () => {
+    expect(proposed).toMatchObject({ code: "CR-01", run: { status: "succeeded" } });
     const [row] = await h.db
       .select()
       .from(requirementChanges)

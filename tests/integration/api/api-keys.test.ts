@@ -468,7 +468,7 @@ describe("a key can't approve an epic by rejecting its last unapproved story", (
 
   it("is refused, and the story, the epic and the audit log are untouched; a person's rejection still works", async () => {
     setLLMClient(undefined);
-    process.env.AI_RUNS_PER_USER_PER_MINUTE = "1000";
+    vi.stubEnv("AI_RUNS_PER_USER_PER_MINUTE", "1000");
     try {
       const { projectId } = await projectThroughGate2();
       await generateBacklogRoute.POST(plain("POST"), params(projectId));
@@ -510,7 +510,8 @@ describe("a key can't approve an epic by rejecting its last unapproved story", (
       expect((await reject(last.id)).status).toBe(200);
       expect(await epicStatus(epicId)).toBe("APPROVED");
     } finally {
-      delete process.env.AI_RUNS_PER_USER_PER_MINUTE;
+      // Restores whatever CI or .env set, instead of deleting the variable outright.
+      vi.unstubAllEnvs();
     }
   });
 });

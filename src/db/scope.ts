@@ -9,13 +9,15 @@
 import { sql } from "drizzle-orm";
 
 import type { Session } from "@/src/lib/auth";
+import { type DataBackend, dataBackend } from "@/src/lib/data-backend";
 import { AppError } from "@/src/lib/errors";
 import { logger } from "@/src/lib/logger";
-import { authDriver } from "@/src/lib/supabase/config";
 
 import { type DbSession, type Tx, withUser } from "./client";
 
-export type DataBackend = "store" | "postgres";
+// Defined in `src/lib/data-backend.ts` so a page can read the setting without this module;
+// re-exported here because server code has always imported both from `@/src/db/scope` (PF-080).
+export { type DataBackend, dataBackend };
 
 /** Who is acting, and the open transaction if a unit of work started one. */
 export type Scope = { session: Session; tx?: Tx };
@@ -42,19 +44,6 @@ export const iso = (value: Date | null): string | null => (value ? value.toISOSt
  */
 export async function lockProject(tx: Tx, projectId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${projectId}, 1))`);
-}
-
-type Env = Record<string, string | undefined>;
-
-export function dataBackend(env: Env = process.env): DataBackend {
-  if (env.DATA_DRIVER !== "postgres") return "store";
-  // RLS needs a real Supabase user; demo mode's user doesn't exist in auth.users.
-  if (authDriver(env) !== "supabase") {
-    throw new Error(
-      "DATA_DRIVER=postgres needs Supabase sign-in (ADR-021): unset AUTH_DRIVER=demo",
-    );
-  }
-  return "postgres";
 }
 
 export type UserRunner = <T>(session: DbSession, fn: (tx: Tx) => Promise<T>) => Promise<T>;
