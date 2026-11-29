@@ -470,6 +470,15 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     History panel refetch: left as it is, as the item allowed — correct, just not cached, and nothing
     in a trace has pointed at it. ADR-010 token cap: already settled by PF-082.
 
+- [ ] **PF-089 — Show a member's name on their API key** · Module 0 (platform) · Depends on: PF-083
+  - Split out of PF-086, where it was filed as a minor and is not one. An owner or admin sees
+    another member's key as `Member <first 8 of userId>` because nothing resolves a user id to a
+    name: `ownerLabel` has no directory to ask.
+  - Needs a server-side lookup of the workspace's members that respects RLS, then the panel can
+    show it. Decide whether the name rides with the keys payload or comes from a members endpoint.
+  - **Done when:** an admin sees another member's name on their key, and a member who has left, or
+    whom the viewer cannot see, still falls back to the short id.
+
 - [x] **PF-088 — A zip entry that lies low defeats the unpack guard (SEC-11)** · Depends on: —
   - Found while adding the missing zip tests for PF-080, and verified against the real `zipEntries`:
     the guard in `extract.ts` sums the *declared* uncompressed sizes from the central directory, so an
@@ -551,7 +560,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     matrix test calls every write route with a `read` key and gets 403; no test or log line ever contains a
     plaintext key.
 
-- [~] **PF-086 — PF-083 follow-ups from the final review** · Module 0 (platform) · branch `m0-api-key-polish` ·
+- [x] **PF-086 — PF-083 follow-ups from the final review** · Module 0 (platform) · branch `m0-api-key-polish` ·
       Depends on: PF-083
   - The eleven minors the whole-branch review triaged to backlog, none of which block the merge:
     column-level `SELECT` grant so `secret_hash` never rides along on a `select *` (needs
@@ -574,9 +583,32 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     `secret_hash`. RLS chooses rows, never columns, so this is what keeps the hash in the verify
     path. The verify path reads it through `adminDb()` and is unaffected. `rls-grants.test.ts`
     expects `api_keys: ["INSERT"]` now and asserts `secret_hash` is not in the member's column
-    privileges. **Still open:** the other ten minors (test hygiene, `refreshEpics`, the 490-line
-    test file, four Task 3 UI gaps, clock-skew expiry, `ownerLabel`'s dead branch, date hydration),
-    and the member-directory lookup behind `Member <first 8>`.
+    privileges. the rest followed the same day.
+  - **`expectRlsRefusal`** accepted any 42501, and a missing GRANT raises 42501 too — which the
+    column grant above made load-bearing, since an ungranted column then looked exactly like a
+    policy working. Split into `expectRlsRefusal` (policy) and `expectPrivilegeRefusal` (grant); the
+    three callers that really meant a privilege say so. `scope.ts` keeps the driver error as `cause`
+    on its FORBIDDEN, so a mapped one stays tellable apart; `cause` is not in the API error shape.
+  - **Clock-skew expiry:** the form works the date out from the browser's clock while the table
+    checks it against the server's `created_at`, so a clock a second fast refused the documented
+    366-day maximum. Inside five minutes it is brought back to the latest allowed; past that it is
+    still refused.
+  - **`refreshEpics`** refused an API key's approval mid-loop, leaving epics it had already moved.
+    The sweep is decided before the first write now.
+  - **Date hydration:** `Intl.DateTimeFormat` was left to the runtime's zone, so the server and the
+    hydrated page disagreed — verified as a real off-by-one-day (23 Nov UTC vs 24 Nov IST). Both
+    formatters pinned to UTC and the timestamp says so. Appended rather than asked of Intl:
+    `timeZoneName` cannot be combined with `dateStyle`/`timeStyle` and throws at construction.
+  - **`ownerLabel`**'s "Yours" branch was unreachable (both callers sit inside `!mine`) and would
+    have read "Yours's key". Removed, with the argument it needed.
+  - **Three Task 3 gaps** covered: no Revoke on a revoked or expired key, the first plaintext
+    replaced rather than stacked on a second create, none brought back after unmount. The fourth,
+    the empty-state wording, was already covered by "acts as you".
+  - **Deliberately not done.** *The PGlite suites' exact counts and ordering* — the same shape as
+    PF-080's third item, left for the same reason. *Splitting the 698-line `api-keys.test.ts`* —
+    churn with no behaviour change on an unmerged branch; the conflict risk outweighs it.
+    *Member names* — not a minor: it needs a member-directory lookup on the server. Raised as
+    **PF-089**.
 
 - [ ] **PF-087 — Let the Jira sync use a read key** · Module 5 (sprint & export) · branch `m5-export-read-key` ·
       Depends on: PF-083
