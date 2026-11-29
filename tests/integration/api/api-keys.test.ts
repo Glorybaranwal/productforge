@@ -23,6 +23,7 @@ import * as approveChangeRoute from "@/app/api/changes/[id]/approve/route";
 import * as backlogRoute from "@/app/api/projects/[id]/backlog/route";
 import * as backlogMarkdownRoute from "@/app/api/projects/[id]/backlog/markdown/route";
 import * as generateBacklogRoute from "@/app/api/projects/[id]/backlog/generate/route";
+import * as jiraExportRoute from "@/app/api/projects/[id]/exports/jira/route";
 import * as prdMarkdownRoute from "@/app/api/prds/[id]/markdown/route";
 import * as prdStateRoute from "@/app/api/projects/[id]/prd/route";
 import * as rejectStoryRoute from "@/app/api/stories/[id]/reject/route";
@@ -478,6 +479,52 @@ describe("exports are reads (they may append an audit row)", () => {
       expect(entry.actorName).toBe(`API key ${key.prefix}`);
       expect(entry.actorId).toBe(DEMO_USER.userId);
     }
+  });
+
+  it("lets a read key GET the Jira export, while the POST still demands a write key (PF-087)", async () => {
+    const { projectId } = await projectThroughGate2();
+    // Gate 3: the Jira export needs an approved story, or it answers 409. Both calls are checked so
+    // a setup failure names itself instead of surfacing as a missing story below. A backlog
+    // generation is 3 runs and the default budget is 12 a minute, so this stays inside it.
+    const generated = await generateBacklogRoute.POST(plain("POST"), params(projectId));
+    expect(generated.status, await generated.clone().text()).toBe(200);
+    const backlog = (await (await backlogRoute.GET(plain("GET"), params(projectId))).json()) as {
+      stories: { id: string }[];
+    };
+    const approved = await approveStoryRoute.POST(plain("POST"), params(backlog.stories[0]!.id));
+    expect(approved.status, await approved.clone().text()).toBe(200);
+
+    const { key, plaintext } = await mintKey(null, { name: "Jira sync", scope: "read" });
+    const at = (search: string) =>
+      new Request(`http://localhost/api/x${search}`, { method: "GET" });
+    const exportWithKey = (search: string) =>
+      withKey(plaintext, "GET", () => jiraExportRoute.GET(at(search), params(projectId)));
+
+    const csv = await exportWithKey("");
+    expect(csv.status).toBe(200);
+    expect(csv.headers.get("content-type")).toContain("text/csv");
+    expect(csv.headers.get("content-disposition")).toContain("-jira-cloud.csv");
+    expect(await csv.text()).not.toBe("");
+
+    const json = await exportWithKey("?format=json&target=datacenter&includeTasks=false");
+    expect(json.status).toBe(200);
+    expect(json.headers.get("content-disposition")).toContain("-jira-datacenter.json");
+
+    // A bad option is a 400, not a silent default.
+    expect((await exportWithKey("?includeTasks=banana")).status).toBe(400);
+
+    // The invariant PF-087 kept: enforcement is still by method, so the POST refuses this key.
+    const posted = await withKey(plaintext, "POST", () =>
+      jiraExportRoute.POST(body("POST", { format: "csv" }), params(projectId)),
+    );
+    expect(posted.status).toBe(403);
+    expect(((await posted.json()) as { error: { message: string } }).error.message).toBe(
+      "This API key is read-only",
+    );
+
+    const jira = (await readState()).auditLogs.filter((l) => l.action === "jira.exported");
+    expect(jira).toHaveLength(2);
+    for (const entry of jira) expect(entry.actorName).toBe(`API key ${key.prefix}`);
   });
 });
 

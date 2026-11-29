@@ -114,6 +114,13 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     can sign up are the Supabase project's own team, at a few emails an hour, and a link opened in a different
     browser than the one that asked for it fails. Mostly dashboard work (custom SMTP + the template); the
     callback already accepts `token_hash`.
+  - *2026-11-23:* the exact steps are now written down in `docs/DEPLOY.md` ("Make sign-in emails work for
+    real people"): custom SMTP, raising the separate email rate limit, and the template. **Correction to the
+    line above:** the template link is `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email`, not
+    `{{ .SiteURL }}/...`. `sign-in.ts` sets `emailRedirectTo` to `<APP_URL>/auth/callback?next=<dest>`, so
+    `RedirectTo` already carries the path and the destination; `SiteURL` would drop `next` and would mail a
+    production link to someone signing in from localhost. Still open: only the owner can do it, in the
+    Supabase dashboard.
 - [x] **PF-018 — Hosting region (ask first)** · Depends on: PF-015
   - The database is in eu-west-1; the team (and likely first users) are in India: ~250 ms per round trip. Either keep
     eu-west-1 and pin Vercel functions to `dub1`, or move Supabase to ap-south-1 (Mumbai) with Vercel `bom1` while
@@ -641,15 +648,22 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     *Member names* — not a minor: it needs a member-directory lookup on the server. Raised as
     **PF-089**.
 
-- [ ] **PF-087 — Let the Jira sync use a read key** · Module 5 (sprint & export) · branch `m5-export-read-key` ·
+- [x] **PF-087 — Let the Jira sync use a read key** · Module 5 (sprint & export) · branch `m5-export-read-key` ·
       Depends on: PF-083
   - ADR-036 names the Jira sync as a motivating case for API keys, but it cannot use a `read` key: generating
     the export is `POST /api/projects/:id/exports/jira` (it takes options in a body), and enforcement is by HTTP
     method, so a POST demands `write`. Generating an export file reads data and changes none.
   - Two routes out, neither free: exempt that path from the method rule, which weakens the one invariant all
     enforcement rests on; or offer a GET form that takes its options as query parameters, leaving the POST alone.
-  - Until then the sync runs with a `write` key — over-privileged for what it does, though still capped at its
-    owner's role and still unable to approve anything.
+  - Until this landed the sync had to run with a `write` key — over-privileged for what it does, though still
+    capped at its owner's role and still unable to approve anything.
+  - **Done 2026-11-29:** took the GET form, not the exemption (ADR-036 follow-up). `GET /api/projects/:id/exports/jira`
+    takes the same options as query parameters; the POST is untouched for the export page's form. No new exemption was
+    needed - appending an audit row on a safe method is the one already documented in `src/lib/auth-gate.ts`, which the
+    PRD/backlog Markdown and traceability CSV routes use. `JiraExportQuery` converts query strings before validating and
+    takes only `true`/`false` for `includeTasks`, so an unrecognised value is a 400 naming the field, not a silent
+    default. Covered by `tests/unit/exports/jira-query.test.ts` and a read-key test in `api-keys.test.ts` that also
+    pins the POST still refusing a read key.
   - **Done when:** the Jira export can be driven by a `read` key, or this is closed with the reason recorded.
 
 - [ ] **PF-084 — HTTP rate limits and `Retry-After`** · Module 0 (platform) · branch `m0-rate-limit` ·

@@ -77,8 +77,9 @@ export function isCrossSiteWrite(request: {
  * `read` key is held to reads even on routes with no role check (members may add sources, edit
  * drafts and so on). Anything that isn't `/api` is a `page`.
  *
- * Deliberate exception: a safe method may append an audit row. Three GET routes (the PRD and backlog
- * Markdown and the traceability CSV) call `recordExport`, which only calls `recordAudit`, and a `read`
+ * Deliberate exception: a safe method may append an audit row. Four GET routes (the PRD and backlog
+ * Markdown, the traceability CSV and the Jira export) call `recordExport`, which only calls
+ * `recordAudit`, and a `read`
  * key must still be able to export: CI pulling data and the Jira sync are what ADR-036 is for. An
  * audit row records that a read happened; it is not domain state. Suppressing it would lose the event
  * you most want traced. Anything beyond audit on a safe method is a defect: make the route a POST.

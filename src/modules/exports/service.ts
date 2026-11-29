@@ -7,7 +7,7 @@ import { toJiraCsv } from "./jira-csv";
 import { toJiraJson } from "./jira-json";
 import { buildJiraPlan } from "./plan";
 import { listExports, recordExport } from "./record";
-import { JiraExportOptions, type ExportRecord, type JiraPlan } from "./schema";
+import { JiraExportOptions, JiraExportQuery, type ExportRecord, type JiraPlan } from "./schema";
 
 export type ExportOverview = {
   gate2Passed: boolean;
@@ -51,6 +51,18 @@ const slugOf = (name: string) =>
     .replace(/^-|-$/g, "") || "project";
 
 /** Jira CSV or JSON of the approved backlog (PF-050). Audit-logged. */
+/**
+ * The GET form of `exportJira` (PF-087): the options arrive as query strings, so the Jira sync can
+ * run on a `read` key instead of a `write` one. Same validation, same file.
+ */
+export async function exportJiraFromQuery(
+  ctx: WorkspaceContext,
+  projectId: string,
+  query: URLSearchParams,
+): Promise<{ body: string; filename: string; contentType: string }> {
+  return exportJira(ctx, projectId, parseOrThrow(JiraExportQuery, Object.fromEntries(query)));
+}
+
 export async function exportJira(
   ctx: WorkspaceContext,
   projectId: string,

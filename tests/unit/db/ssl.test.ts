@@ -1,24 +1,68 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { sslFor } from "@/src/db/ssl.mjs";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { resetCaCache, sslFor } from "@/src/db/ssl.mjs";
+
+const PEM = "-----BEGIN CERTIFICATE-----\nc3VwYWJhc2U=\n-----END CERTIFICATE-----\n";
+const REMOTE = "postgresql://u:p@aws-0-ap-south-1.pooler.supabase.com:6543/postgres";
 
 describe("sslFor", () => {
-  it("encrypts connections to a hosted database", () => {
-    expect(sslFor("postgresql://u:p@aws-0-ap-south-1.pooler.supabase.com:6543/postgres")).toBe(
-      "require",
-    );
-    expect(sslFor("postgresql://u:p@db.example.co:5432/postgres")).toBe("require");
+  beforeEach(() => {
+    delete process.env.DATABASE_CA_CERT_FILE;
+    process.env.DATABASE_CA_CERT = PEM;
+    resetCaCache();
   });
+  afterEach(() => {
+    delete process.env.DATABASE_CA_CERT;
+    delete process.env.DATABASE_CA_CERT_FILE;
+    resetCaCache();
+  });
+
+  it("checks the certificate and the hostname on a hosted database", () => {
+    expect(sslFor(REMOTE)).toEqual({
+      ca: PEM,
+      rejectUnauthorized: true,
+      servername: "aws-0-ap-south-1.pooler.supabase.com",
+    });
+  });
+
   it("leaves a database on this machine unencrypted", () => {
     expect(sslFor("postgresql://postgres:postgres@127.0.0.1:54322/postgres")).toBe(false);
     expect(sslFor("postgresql://postgres:postgres@localhost:54322/postgres")).toBe(false);
   });
+
   it("lets an sslmode in the URL decide", () => {
     expect(
       sslFor("postgresql://u:p@db.example.co:5432/postgres?sslmode=verify-full"),
     ).toBeUndefined();
   });
-  it("encrypts when the URL can't be parsed", () => {
-    expect(sslFor("not a url")).toBe("require");
+
+  it("still verifies when the URL can't be parsed", () => {
+    expect(sslFor("not a url")).toEqual({ ca: PEM, rejectUnauthorized: true });
+  });
+
+  it("refuses to connect at all rather than skip the check, and says where to get the CA", () => {
+    delete process.env.DATABASE_CA_CERT;
+    resetCaCache();
+    expect(() => sslFor(REMOTE)).toThrow(/SSL Configuration/);
+    // A database on this machine has no certificate to check, so it is unaffected.
+    expect(sslFor("postgresql://postgres:postgres@localhost:54322/postgres")).toBe(false);
+  });
+
+  it("reads the CA from a file, and unescapes one passed inline", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "pf-ca-")), "ca.crt");
+    writeFileSync(file, PEM);
+    delete process.env.DATABASE_CA_CERT;
+    process.env.DATABASE_CA_CERT_FILE = file;
+    resetCaCache();
+    expect(sslFor(REMOTE)).toMatchObject({ ca: PEM });
+
+    // A deploy host that only takes single-line env vars (Vercel) carries the PEM with \n escapes.
+    process.env.DATABASE_CA_CERT = PEM.replaceAll("\n", "\\n");
+    resetCaCache();
+    expect(sslFor(REMOTE)).toMatchObject({ ca: PEM });
   });
 });
