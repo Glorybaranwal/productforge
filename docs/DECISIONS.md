@@ -1013,3 +1013,35 @@ The declared sum is kept in front of it as a free early exit for an obviously ov
 **Cost.** A .docx is now inflated twice: once to measure, once by mammoth. Bounded by
 `MAX_UPLOAD_BYTES` (10 MB in, 50 MB out), so the ceiling is small and the common case is a few
 milliseconds. Paying it on every upload is the point — the cheap version is the one that does not work.
+
+### ADR-039 — A member's display name lives on their membership row (PF-089)
+**Status:** ACCEPTED · 2026-11-29 · decided by Claude while closing PF-089
+**Context:** An owner or admin saw a teammate's API key as `Member 1a2b3c4d`, because nothing could turn a user id
+into a name. Names live in Supabase's `auth.users`, which the `authenticated` role cannot read, so there was no
+directory for `ownerLabel` to ask.
+**Options considered:**
+- *A column on `api_keys`.* Rejected: PF-086 had just narrowed that table's SELECT grant to a named column list, so
+  this would reopen it (and the test that pins it) for a field that is not a property of a key.
+- *Resolve names at read time from `auth.users` through `adminDb()`.* Rejected: that connection bypasses RLS, and
+  this is a read path on a settings page. The scoping would be correct only as long as every future caller kept it
+  correct by hand.
+- *Let a member write their own name to their membership row.* Rejected, and worth recording why: it needs an
+  `isMe` UPDATE policy, which RLS ORs with the existing `managesMember` one. RLS cannot restrict *columns*, and
+  `authenticated` holds table-level UPDATE, so that policy would also let a member rewrite their own `role`. A
+  privilege escalation in exchange for a badge.
+- *A `profiles` table mirroring `auth.users` by trigger.* The orthodox Supabase answer, and far more machinery than
+  one label needs.
+**Decision:** a nullable `name` column on `workspace_members`, written from the verified session when a member is
+added, plus a one-time backfill from `auth.users` in migration 0013 (a migration runs privileged; the app never
+reads that schema). The existing select policy already lets a member see their teammates' rows, so the name arrives
+under the policy that already governs the membership — no new policy, no new endpoint, no RLS-bypassing read, and
+the column inherits the table-level grants so PF-086's column list is untouched.
+**The name rides with the keys payload**, as `{ keys, members }`, rather than as a field on `ApiKey`: a key row does
+not own its member's name, and `insert`/`revoke` return through `.returning()`, which cannot join. `members` carries
+only the ids actually on the list, so the response is never a directory of the workspace, and a caller who sees only
+their own keys skips the lookup entirely.
+**Consequences:** the name is a copy, so it can go stale if a member renames — the same trade `audit_logs.actorName`
+already makes deliberately, and for the same reason. `displayName` in `src/lib/session.ts` stays the single rule for
+deriving it; the migration's SQL repeats that rule once, for the backfill only. A member with no name recorded —
+one who has left, or whom RLS hides from the viewer — falls back to the short id.
+

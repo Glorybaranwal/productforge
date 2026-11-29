@@ -494,13 +494,20 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     History panel refetch: left as it is, as the item allowed — correct, just not cached, and nothing
     in a trace has pointed at it. ADR-010 token cap: already settled by PF-082.
 
-- [ ] **PF-089 — Show a member's name on their API key** · Module 0 (platform) · Depends on: PF-083
+- [x] **PF-089 — Show a member's name on their API key** · Module 0 (platform) · Depends on: PF-083
   - Split out of PF-086, where it was filed as a minor and is not one. An owner or admin sees
     another member's key as `Member <first 8 of userId>` because nothing resolves a user id to a
     name: `ownerLabel` has no directory to ask.
   - Needs a server-side lookup of the workspace's members that respects RLS, then the panel can
     show it. Decide whether the name rides with the keys payload or comes from a members endpoint.
   - **Done when:** an admin sees another member's name on their key, and a member who has left, or
+  - **Done 2026-11-29 (ADR-039):** a nullable `name` on `workspace_members`, written from the verified session,
+    with a one-time backfill from `auth.users` in migration 0013. The existing select policy already shows a member
+    their teammates' rows, so no new policy, no endpoint reading the auth schema and no RLS-bypassing read were
+    needed, and the table-level grants mean PF-086's column list is untouched. Answered the open question: the name
+    rides with the keys payload as `{ keys, members }`, holding only the ids on the list, and a caller who sees only
+    their own keys skips the lookup. Rejected letting a member write their own row - RLS cannot restrict columns, so
+    the `isMe` UPDATE policy that needs would also let them rewrite their own `role`.
     whom the viewer cannot see, still falls back to the short id.
 
 - [x] **PF-088 — A zip entry that lies low defeats the unpack guard (SEC-11)** · Depends on: —
