@@ -409,7 +409,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Rotate the Supabase secret key, DB password and OpenAI key pasted in chat earlier (SEC-21); update
     `.env.local` and Vercel. Done by the user in the dashboards.
   - **Done when:** old keys are revoked and the app still signs in and runs discovery.
-- [ ] **PF-080 — Minor findings from the UI and tests review (2026-11-22)** · Depends on: —
+- [~] **PF-080 — Minor findings from the UI and tests review (2026-11-22)** · Depends on: —
   - `app/dashboard/layout.tsx` disables `no-restricted-imports` to read `dataBackend()` from `src/db/scope`:
     expose it from `src/lib` (next to `authDriver`) and drop the suppression.
   - Add `expect(arr.length).toBeGreaterThan(0)` before each `.every(...)` in discovery-data, planning-data and
