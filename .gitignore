@@ -48,3 +48,6 @@ next-env.d.ts
 
 # Claude working files (subagent plans, ledgers, review packages)
 /.superpowers/
+
+# The database CA is downloaded per environment (PF-067); see certs/README.md
+certs/*.crt
