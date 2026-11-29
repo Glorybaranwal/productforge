@@ -422,6 +422,21 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     prompt-injection test that source text stays inside the untrusted-data block; the `onFile` upload path in
     `sources-panel.tsx` (sends `FormData`).
   - **Done when:** each item above is done or has a reason noted here.
+  - *2026-11-29:* first, second and fourth items done. `dataBackend()` moved to
+    `src/lib/data-backend.ts` (re-exported from `src/db/scope.ts`), so the layout no longer pulls the
+    database client into its graph and the suppression is gone. Length guards added before the three
+    unguarded `.every(...)` calls (`discovery-data:77` already had one). `vi.stubEnv` /
+    `vi.unstubAllEnvs` replace the `delete process.env...` in `budget.test.ts`, `route-matrix.test.ts`
+    and `api-keys.test.ts` (the third had the same defect, added after the review).
+    Third item, partly: the change-request group in `planning-data.test.ts` now builds its proposal in
+    a `beforeAll`, so `-t` and `.only` work on any one of its four tests. The rest of the sequential
+    shape in the three `*-data` files is left alone on purpose — each `it` advances one pipeline
+    narrative, and making every one self-sufficient would re-run discovery, PRD and backlog generation
+    per test, in the suites that are already the slowest.
+    Fifth item, partly: `tests/unit/ai/blocks.test.ts` covers the prompt-injection case — `block()` is
+    the whole §7.8 mechanism and had no test; its assertions were checked against the real
+    implementation. **Still open:** the inflating-entry zip test and the `onFile` upload path in
+    `sources-panel.tsx`. Both need a run to be worth adding, and vitest cannot start in Claude's VM.
 
 - [ ] **PF-081 — Deferred minors from the final review (2026-11-22)** · Depends on: —
   - `run-progress.test.ts:74`: `slice(lastIndexOf + 2)` misbehaves when there is no frame boundary (latent, can only cause a false failure).
