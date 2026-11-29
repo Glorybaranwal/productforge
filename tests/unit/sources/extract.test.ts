@@ -81,6 +81,23 @@ describe("document upload: what's refused (SEC-11)", () => {
     expect(await refused("bomb.docx", bomb)).toMatch(/unpacks to too much data/);
   });
 
+  it("refuses a Word file with too many entries, even when every one is tiny", async () => {
+    // The other half of the zip-bomb guard: 1002 entries declaring 1014 bytes between them pass the
+    // size check and are stopped by the entry count. It had no test (PF-080).
+    const many: Record<string, string> = { "word/document.xml": "<w:document/>" };
+    for (let i = 0; i < 1001; i++) many[`f${i}.xml`] = "x";
+    expect(await refused("many.docx", makeZip(many))).toMatch(/unpacks to too much data/);
+  });
+
+  it("goes by the size a zip header declares, not the bytes really there", () => {
+    // Worth pinning because it bounds what this guard can promise: the sum is of *declared* sizes,
+    // so a header that lies low walks past it. What limits the damage is MAX_UPLOAD_BYTES on the
+    // file itself. A DEFLATE entry that lies low is not covered — see PF-088.
+    expect(zipEntries(makeZip({ "a.txt": "y".repeat(2000) }, { "a.txt": 10 }))).toEqual([
+      { name: "a.txt", unpackedBytes: 10 },
+    ]);
+  });
+
   it("reads zip directories without unpacking", () => {
     expect(zipEntries(makeZip({ "a.txt": "hello" }))).toEqual([
       { name: "a.txt", unpackedBytes: 5 },

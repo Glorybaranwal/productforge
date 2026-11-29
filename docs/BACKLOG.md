@@ -450,6 +450,19 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - ADR-010 token cap: add `EVAL_TOKEN_CAP` or correct the ADR, once the user decides.
   - **Done when:** each item above is done or has a reason noted here.
 
+- [ ] **PF-088 — A zip entry that lies low defeats the unpack guard (SEC-11)** · Depends on: —
+  - Found while adding the missing zip tests for PF-080, and verified against the real `zipEntries`:
+    the guard in `extract.ts` sums the *declared* uncompressed sizes from the central directory, so an
+    entry whose header declares 10 bytes over 2 000 real ones is accepted. A test now pins that
+    behaviour (`extract.test.ts`, "goes by the size a zip header declares").
+  - For a STORED entry the damage is bounded by `MAX_UPLOAD_BYTES` (10 MB), so this is not currently
+    exploitable in a harmful way. For a **DEFLATE** entry it is not bounded: a 10 MB upload that lies
+    low in its header can inflate to gigabytes inside mammoth, and nothing checks the inflated size.
+  - Options to weigh: read the compressed size (central directory offset 20) and sum
+    `max(declared, compressed)`; refuse an implausible declared/compressed ratio; or cap what mammoth
+    is allowed to produce. The first two are cheap and partial; the third is the real fix.
+  - **Done when:** a DEFLATE entry that lies low is refused, with a test that fails without the fix.
+
 - [x] **PF-082 — Eval token cap** · Depends on: PF-029
   - ADR-010's cost guard: one `EVAL_TOKEN_CAP` for a whole `pnpm eval` run, shared by every eval file; stops before
     the next model call once reached, reports what ran, then fails with how to raise it. Demo engine uncapped.
