@@ -15,6 +15,8 @@ export const WorkspaceMember = z.object({
   workspaceId: z.uuid(),
   userId: z.string().min(1),
   role: z.enum(ROLES),
+  /** Display name (PF-089); absent on a row written before it, so every reader falls back. */
+  name: z.string().trim().min(1).max(80).nullish(),
   createdAt: z.iso.datetime(),
 });
 export type WorkspaceMember = z.infer<typeof WorkspaceMember>;
