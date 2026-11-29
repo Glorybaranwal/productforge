@@ -443,7 +443,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     Every assertion that could be checked without vitest was run against the real implementation
     first; the jsdom ones could not be, so the suite run is their first real exercise.
 
-- [~] **PF-081 — Deferred minors from the final review (2026-11-22)** · Depends on: —
+- [x] **PF-081 — Deferred minors from the final review (2026-11-22)** · Depends on: —
   - `run-progress.test.ts:74`: `slice(lastIndexOf + 2)` misbehaves when there is no frame boundary (latent, can only cause a false failure).
   - `run-progress.test.ts:59`: the `started` promise is not awaited.
   - The `empty:hidden` wrapper never hides now (cosmetic, a few px).
@@ -454,6 +454,21 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Add tests for the judge's phrase/index fallback paths.
   - ADR-010 token cap: add `EVAL_TOKEN_CAP` or correct the ADR, once the user decides.
   - **Done when:** each item above is done or has a reason noted here.
+  - *2026-11-29:* all nine settled.
+    `run-progress.test.ts` buffer trim: with a partial frame in the buffer `lastIndexOf` is -1, so
+    `slice(1)` ate its first byte; guarded, and checked both ways first. The unawaited `started`
+    promise must stay unawaited to run during the read, so a no-op catch marks it handled —
+    otherwise a throw in the loop reported an unhandled rejection over the real failure.
+    `empty:hidden`: deleted rather than worked around. `RunProgressNote` always renders its
+    `<p role="status">`, so the wrapper was never `:empty` and the class never fired; the live region
+    has to stay mounted for a screen reader to announce the message.
+    `word-diff`: tests for repeated words and punctuation, expectations taken from running it.
+    Judge: a non-match dropped the reason on the floor, so the report said a bare "missed" whether the
+    judge had said no or its output was unusable — the reason is kept and printed now. Both fallback
+    paths tested (position when the counts line up, giving up when they do not). `tier2Status()`
+    extracted from `discovery.eval.ts` and tested.
+    History panel refetch: left as it is, as the item allowed — correct, just not cached, and nothing
+    in a trace has pointed at it. ADR-010 token cap: already settled by PF-082.
 
 - [x] **PF-088 — A zip entry that lies low defeats the unpack guard (SEC-11)** · Depends on: —
   - Found while adding the missing zip tests for PF-080, and verified against the real `zipEntries`:

@@ -144,7 +144,10 @@ export function Toolbar({
           </Button>
         )}
       </div>
-      <div className="w-full space-y-1 text-xs text-muted-foreground empty:hidden">
+      {/* No `empty:hidden`: RunProgressNote always renders its <p role="status">, so this is never
+          :empty and the class never fired. The live region has to stay mounted for a screen
+          reader to announce the message when it arrives (PF-081). */}
+      <div className="w-full space-y-1 text-xs text-muted-foreground">
         <RunProgressNote busy={generate.busy} message={progress.message} />
         {state.latestRun && (
           <p data-testid="latest-prd-run">

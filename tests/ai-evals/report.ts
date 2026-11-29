@@ -46,6 +46,13 @@ export function summarize(scores: FixtureScore[]): EvalSummary {
 /** Whether the Tier 2 judge ran, and if not, why (ADR-010: never in quick runs; the demo engine has no judge). */
 export type Tier2Status = "ran" | "quick" | "demo";
 
+/**
+ * Whether the Tier 2 judge runs (ADR-010): never in a quick run, and never on the demo engine, which
+ * has no judge. Its own function so the gate can be tested without running an eval (PF-081).
+ */
+export const tier2Status = (quick: boolean, provider: string): Tier2Status =>
+  quick ? "quick" : provider === "demo" ? "demo" : "ran";
+
 /** What temperature the judge actually ran at (gpt-5 and o-series models reject the setting). */
 export function judgeTemperatureText(model: string): string {
   return supportsTemperature(model)
@@ -76,7 +83,9 @@ function itemRows(s: FixtureScore): string[] {
         ? "Tier 1"
         : i.tier === 2
           ? `Tier 2 → ${i.outputItemId}: ${cell(i.reason ?? "")}`
-          : "missed";
+          : i.reason
+            ? `missed — ${cell(i.reason)}`
+            : "missed";
     return `| ${KIND_LABEL[i.kind]} | ${cell(i.phrase)} | ${how} |`;
   });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { renderReport } from "@/tests/ai-evals/report";
+import { renderReport, tier2Status } from "@/tests/ai-evals/report";
 import { applyJudgeVerdicts, scoreDiscovery, summarize } from "@/tests/ai-evals/score";
 import type { EvalFixture } from "@/tests/ai-evals/fixture-schema";
 import type { DiscoveryOutput } from "@/src/modules/requirements/schema";
@@ -109,5 +109,15 @@ describe("supportsTemperature", () => {
       expect(supportsTemperature(m)).toBe(false);
     for (const m of ["gpt-4.1", "gpt-4o-mini", "omni-test", "test-model"])
       expect(supportsTemperature(m)).toBe(true);
+  });
+});
+
+describe("tier2Status (ADR-010)", () => {
+  it("never runs the judge in a quick run or on the demo engine", () => {
+    expect(tier2Status(true, "openai")).toBe("quick");
+    // Quick wins even on a real provider, and the demo engine has no judge at all.
+    expect(tier2Status(true, "demo")).toBe("quick");
+    expect(tier2Status(false, "demo")).toBe("demo");
+    expect(tier2Status(false, "openai")).toBe("ran");
   });
 });
