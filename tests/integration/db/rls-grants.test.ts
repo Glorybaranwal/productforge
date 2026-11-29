@@ -42,6 +42,10 @@ describe("table privileges (ADR-023)", () => {
       acceptance_criteria: write,
       // The run log is never deleted; idempotency records are never changed (ADR-027).
       agent_runs: ["INSERT", "SELECT", "UPDATE"],
+      // A key is created and listed by its owner. Revoking one goes through a column grant on
+      // (revoked_at, last_used_at), which is not a table-level privilege and so does not show here;
+      // the key row itself is never deleted or otherwise updated (ADR-036).
+      api_keys: ["INSERT", "SELECT"],
       audit_logs: ["INSERT", "SELECT"],
       clarifying_questions: write,
       discoveries: write,
@@ -63,6 +67,8 @@ describe("table privileges (ADR-023)", () => {
       technical_tasks: write,
       workspace_members: write,
       workspaces: write,
+      // No rate_limit_hits: it is written only through adminDb(), so every privilege is revoked from
+      // `authenticated` and `anon` and the table must not appear here at all (ADR-037).
     });
   });
 
