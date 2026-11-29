@@ -409,7 +409,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Rotate the Supabase secret key, DB password and OpenAI key pasted in chat earlier (SEC-21); update
     `.env.local` and Vercel. Done by the user in the dashboards.
   - **Done when:** old keys are revoked and the app still signs in and runs discovery.
-- [~] **PF-080 — Minor findings from the UI and tests review (2026-11-22)** · Depends on: —
+- [x] **PF-080 — Minor findings from the UI and tests review (2026-11-22)** · Depends on: —
   - `app/dashboard/layout.tsx` disables `no-restricted-imports` to read `dataBackend()` from `src/db/scope`:
     expose it from `src/lib` (next to `authDriver`) and drop the suppression.
   - Add `expect(arr.length).toBeGreaterThan(0)` before each `.every(...)` in discovery-data, planning-data and
@@ -433,10 +433,15 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     shape in the three `*-data` files is left alone on purpose — each `it` advances one pipeline
     narrative, and making every one self-sufficient would re-run discovery, PRD and backlog generation
     per test, in the suites that are already the slowest.
-    Fifth item, partly: `tests/unit/ai/blocks.test.ts` covers the prompt-injection case — `block()` is
-    the whole §7.8 mechanism and had no test; its assertions were checked against the real
-    implementation. **Still open:** the inflating-entry zip test and the `onFile` upload path in
-    `sources-panel.tsx`. Both need a run to be worth adding, and vitest cannot start in Claude's VM.
+    Fifth item done across two sessions. `tests/unit/ai/blocks.test.ts` covers the prompt-injection
+    case — `block()` is the whole §7.8 mechanism and had no test. `extract.test.ts` gained the zip
+    tests: the entry-count half of the bomb guard (1002 entries declaring 1014 bytes between them
+    pass the size check and are stopped by the count), and one pinning that the guard sums *declared*
+    sizes, so a header that lies low walks past it — which turned up **PF-088**.
+    `tests/unit/components/sources-upload.test.tsx` covers the `onFile` path: multipart FormData, the
+    right URL, no content type to break the boundary, and nothing sent when the chooser is dismissed.
+    Every assertion that could be checked without vitest was run against the real implementation
+    first; the jsdom ones could not be, so the suite run is their first real exercise.
 
 - [ ] **PF-081 — Deferred minors from the final review (2026-11-22)** · Depends on: —
   - `run-progress.test.ts:74`: `slice(lastIndexOf + 2)` misbehaves when there is no frame boundary (latent, can only cause a false failure).
