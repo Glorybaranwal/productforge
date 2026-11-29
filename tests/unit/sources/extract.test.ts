@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { extractSourceText } from "@/src/modules/sources/extract";
 import { MAX_SOURCE_CHARS } from "@/src/modules/sources/schema";
-import { zipEntries } from "@/src/modules/sources/zip";
+import { unpackedBytesWithin, zipEntries } from "@/src/modules/sources/zip";
 import { makeDocx, makePdf, makeZip } from "@/tests/helpers/documents";
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -89,17 +89,32 @@ describe("document upload: what's refused (SEC-11)", () => {
     expect(await refused("many.docx", makeZip(many))).toMatch(/unpacks to too much data/);
   });
 
-  it("goes by the size a zip header declares, not the bytes really there", () => {
-    // Worth pinning because it bounds what this guard can promise: the sum is of *declared* sizes,
-    // so a header that lies low walks past it. What limits the damage is MAX_UPLOAD_BYTES on the
-    // file itself. A DEFLATE entry that lies low is not covered — see PF-088.
-    expect(zipEntries(makeZip({ "a.txt": "y".repeat(2000) }, { "a.txt": 10 }))).toEqual([
-      { name: "a.txt", unpackedBytes: 10 },
+  it("reports the size a zip header declares, which a bomb under-states", () => {
+    // The directory is the uploader's word. `unpackedBytesWithin` is what checks it (PF-088).
+    expect(zipEntries(makeZip({ "a.txt": "y".repeat(2000) }, { "a.txt": 10 }))).toMatchObject([
+      { name: "a.txt", unpackedBytes: 10, compressedBytes: 2000, method: 0 },
     ]);
   });
 
+  it("measures what a deflated entry really inflates to, and stops at the cap (PF-088)", () => {
+    // Declares 10 bytes and compresses to a couple of hundred, but expands to 200 000. Summing the
+    // declared sizes accepts it; only inflating under a cap catches it.
+    const bomb = makeZip({ "d.xml": "z".repeat(200_000) }, { "d.xml": 10 }, ["d.xml"]);
+    const entries = zipEntries(bomb)!;
+    expect(entries[0]).toMatchObject({ unpackedBytes: 10, method: 8 });
+    expect(entries.reduce((n, e) => n + e.unpackedBytes, 0)).toBe(10); // the old check's answer
+    expect(unpackedBytesWithin(bomb, entries, 1000)).toBeNull();
+  });
+
+  it("lets honest entries through and returns their real size", () => {
+    const zipped = makeZip({ "d.xml": "hello world" }, {}, ["d.xml"]);
+    expect(unpackedBytesWithin(zipped, zipEntries(zipped)!, 1000)).toBe(11);
+    const stored = makeZip({ "a.txt": "hello" });
+    expect(unpackedBytesWithin(stored, zipEntries(stored)!, 1000)).toBe(5);
+  });
+
   it("reads zip directories without unpacking", () => {
-    expect(zipEntries(makeZip({ "a.txt": "hello" }))).toEqual([
+    expect(zipEntries(makeZip({ "a.txt": "hello" }))).toMatchObject([
       { name: "a.txt", unpackedBytes: 5 },
     ]);
     expect(zipEntries(enc("not a zip at all, just text"))).toBeNull();

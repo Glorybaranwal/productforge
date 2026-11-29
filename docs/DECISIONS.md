@@ -974,3 +974,26 @@ A uuid is not credential-shaped, so PF-076's masking passed it through. Hence `s
 `src/lib/logger.ts`, which unwraps to the driver's own cause, wired into `redact()` so that passing an
 error object is safe even for a caller who does not know to use it. The same shape existed in three other
 places, including the catch-all in `errors.ts` that every unexpected failure reaches.
+
+### ADR-038 — Zip bombs: measure the inflation, don't negotiate with the header (PF-088)
+
+**Context.** The .docx guard summed the uncompressed sizes written in the zip's central directory and
+refused anything over `MAX_UNPACKED_BYTES`. Those sizes are the uploader's word. A deflate entry that
+declares 10 bytes and expands to gigabytes passes the sum untouched, and mammoth then inflates it.
+Verified before fixing: an entry declaring 10 bytes, compressed to 211, inflating to 200 000 was
+accepted by the old check.
+
+**Rejected — arithmetic on the header.** Reading the compressed size too and summing
+`max(declared, compressed)`, or refusing an implausible declared/compressed ratio, both only catch a
+header that declares *less than its own compressed bytes*. An attacker just declares a believable
+number under the cap — 49 MB compressed to 10 MB, inflating to 10 GB — and walks through either check.
+Cheap, partial, and it would have read as protection while providing none.
+
+**Decision.** `unpackedBytesWithin()` inflates each entry with `maxOutputLength` set to what is left of
+the cap, so the decompressor itself refuses to allocate past it, and returns null on the first entry
+that goes over, on a compression method a .docx never uses, or on a local header that does not line up.
+The declared sum is kept in front of it as a free early exit for an obviously oversized claim.
+
+**Cost.** A .docx is now inflated twice: once to measure, once by mammoth. Bounded by
+`MAX_UPLOAD_BYTES` (10 MB in, 50 MB out), so the ceiling is small and the common case is a few
+milliseconds. Paying it on every upload is the point — the cheap version is the one that does not work.

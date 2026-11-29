@@ -455,7 +455,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - ADR-010 token cap: add `EVAL_TOKEN_CAP` or correct the ADR, once the user decides.
   - **Done when:** each item above is done or has a reason noted here.
 
-- [ ] **PF-088 — A zip entry that lies low defeats the unpack guard (SEC-11)** · Depends on: —
+- [x] **PF-088 — A zip entry that lies low defeats the unpack guard (SEC-11)** · Depends on: —
   - Found while adding the missing zip tests for PF-080, and verified against the real `zipEntries`:
     the guard in `extract.ts` sums the *declared* uncompressed sizes from the central directory, so an
     entry whose header declares 10 bytes over 2 000 real ones is accepted. A test now pins that
@@ -467,6 +467,14 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     `max(declared, compressed)`; refuse an implausible declared/compressed ratio; or cap what mammoth
     is allowed to produce. The first two are cheap and partial; the third is the real fix.
   - **Done when:** a DEFLATE entry that lies low is refused, with a test that fails without the fix.
+  - *2026-11-29:* done, by the third option — the two cheap ones were rejected in ADR-038 because an
+    attacker only has to declare a believable number to walk past them. `unpackedBytesWithin()`
+    inflates each entry with `maxOutputLength` set to the remaining cap, so the decompressor refuses
+    to allocate past it. Red-green checked against the real logic before the test was written: the
+    bomb (declares 10, compresses to 211, inflates to 200 000) was **accepted** by the declared-size
+    sum and is **refused** now; honest stored and deflated entries still pass and report their real
+    size. The 50 MB cap itself is exercised only through `unpackedBytesWithin` with a small cap, not
+    through `extractSourceText` — a real fixture would mean a 50 MB string in a unit test.
 
 - [x] **PF-082 — Eval token cap** · Depends on: PF-029
   - ADR-010's cost guard: one `EVAL_TOKEN_CAP` for a whole `pnpm eval` run, shared by every eval file; stops before
