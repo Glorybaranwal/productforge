@@ -351,6 +351,7 @@ describe("route matrix (test plan §4–5, ADR-035)", () => {
     expect(classes.get("export")?.sort()).toEqual([
       "GET /api/prds/[id]/markdown",
       "GET /api/projects/[id]/backlog/markdown",
+      "GET /api/projects/[id]/exports/jira",
       "GET /api/projects/[id]/traceability/csv",
       "POST /api/projects/[id]/exports/jira",
     ]);
