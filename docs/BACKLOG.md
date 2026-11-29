@@ -443,7 +443,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     Every assertion that could be checked without vitest was run against the real implementation
     first; the jsdom ones could not be, so the suite run is their first real exercise.
 
-- [ ] **PF-081 — Deferred minors from the final review (2026-11-22)** · Depends on: —
+- [~] **PF-081 — Deferred minors from the final review (2026-11-22)** · Depends on: —
   - `run-progress.test.ts:74`: `slice(lastIndexOf + 2)` misbehaves when there is no frame boundary (latent, can only cause a false failure).
   - `run-progress.test.ts:59`: the `started` promise is not awaited.
   - The `empty:hidden` wrapper never hides now (cosmetic, a few px).
