@@ -19,7 +19,10 @@ const SUPABASE = `
   create role authenticated nologin;
   create role service_role nologin bypassrls;
   create schema auth;
-  create table auth.users (id uuid primary key, email text);
+  -- raw_user_meta_data is where Supabase keeps the name a user signed in with: src/lib/session.ts
+  -- reads it from the JWT, and scripts/db-seed.ts and migration 0013 read it from here. No
+  -- backticks in this string: it is a template literal, and one would end it.
+  create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
   create function auth.uid() returns uuid language sql stable as $$
     select coalesce(
       nullif(current_setting('request.jwt.claim.sub', true), ''),
