@@ -551,7 +551,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     matrix test calls every write route with a `read` key and gets 403; no test or log line ever contains a
     plaintext key.
 
-- [ ] **PF-086 — PF-083 follow-ups from the final review** · Module 0 (platform) · branch `m0-api-key-polish` ·
+- [~] **PF-086 — PF-083 follow-ups from the final review** · Module 0 (platform) · branch `m0-api-key-polish` ·
       Depends on: PF-083
   - The eleven minors the whole-branch review triaged to backlog, none of which block the merge:
     column-level `SELECT` grant so `secret_hash` never rides along on a `select *` (needs
@@ -567,6 +567,16 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Member names:** an owner or admin sees another member's key as `Member <first 8 of userId>`, because no
     member directory exists. Needs a backend lookup before the UI can show a name.
   - **Done when:** each item is done or has a reason noted here.
+  - *2026-11-29:* **the column grant is done** — the one security item of the eleven. The three
+    `select *` calls and both `.returning()` calls in `pg-repository.ts` now name their columns,
+    `toApiKey` takes a row without `secretHash` so the type forbids it too, and migration 0012
+    revokes the member's table-level SELECT and re-grants it over the ten columns that are not
+    `secret_hash`. RLS chooses rows, never columns, so this is what keeps the hash in the verify
+    path. The verify path reads it through `adminDb()` and is unaffected. `rls-grants.test.ts`
+    expects `api_keys: ["INSERT"]` now and asserts `secret_hash` is not in the member's column
+    privileges. **Still open:** the other ten minors (test hygiene, `refreshEpics`, the 490-line
+    test file, four Task 3 UI gaps, clock-skew expiry, `ownerLabel`'s dead branch, date hydration),
+    and the member-directory lookup behind `Member <first 8>`.
 
 - [ ] **PF-087 — Let the Jira sync use a read key** · Module 5 (sprint & export) · branch `m5-export-read-key` ·
       Depends on: PF-083
