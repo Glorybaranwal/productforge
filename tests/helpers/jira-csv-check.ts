@@ -61,6 +61,12 @@ export function checkJiraCsv(
   text: string,
   target: "cloud" | "datacenter",
   subtaskType = "Sub-task",
+  /**
+   * Which of the two-step files this is (PF-054). In `children` the epics are already in Jira, so a
+   * story's Parent is a Jira key or blank for the PM to paste -- never a row in this file, which is
+   * what `all` requires. Defaults to the single file.
+   */
+  step: "all" | "epics" | "children" = "all",
 ): string[] {
   const problems: string[] = [];
   const [header, ...rows] = parseCsv(text);
@@ -93,12 +99,25 @@ export function checkJiraCsv(
     if (!["Epic", "Story", subtaskType].includes(type))
       problems.push(`${at}: unexpected Issue Type ${type}`);
     const parentType = parent ? seen.get(parent) : undefined;
-    if (parent && !parentType) problems.push(`${at}: parent ${parent} isn't an earlier row`);
+    // A story in the `children` file points at an epic that exists in Jira, not at a row here.
+    const linksOutOfFile = step === "children" && type === "Story";
+    if (parent && !parentType && !linksOutOfFile)
+      problems.push(`${at}: parent ${parent} isn't an earlier row`);
     if (type === "Epic" && parent) problems.push(`${at}: an epic can't have a parent here`);
     if (type === subtaskType && parentType !== "Story")
       problems.push(`${at}: a sub-task needs a story as parent`);
-    if (target === "cloud" && type === "Story" && parentType !== "Epic")
+    if (target === "cloud" && type === "Story" && parentType !== "Epic" && !linksOutOfFile)
       problems.push(`${at}: story's Parent must be an epic`);
+    if (step === "epics" && type !== "Epic")
+      problems.push(`${at}: the epics file holds epics only`);
+    if (step === "children" && type === "Epic")
+      problems.push(`${at}: the children file holds no epics`);
+    if (linksOutOfFile && parent) {
+      // Blank is fine: the PM pastes the keys in. A number would be an in-file id that is not there.
+      if (/^\d+$/.test(parent))
+        problems.push(`${at}: Parent ${parent} is an in-file id, not a Jira key`);
+      if (seen.has(parent)) problems.push(`${at}: Parent ${parent} is a row in this file`);
+    }
     if (target === "datacenter") {
       if (type === "Story" && parent)
         problems.push(`${at}: Data Center stories link epics with Epic Link, not Parent Id`);
@@ -107,8 +126,11 @@ export function checkJiraCsv(
         if (!name) problems.push(`${at}: an epic needs an Epic Name`);
         epicNames.add(name);
       }
-      if (type === "Story" && !epicNames.has(r[col("Epic Link")]!))
+      // In the `children` file the epic is in Jira, so Epic Link names it there, not in this file.
+      if (type === "Story" && step !== "children" && !epicNames.has(r[col("Epic Link")]!))
         problems.push(`${at}: Epic Link doesn't match an earlier Epic Name`);
+      if (type === "Story" && step === "children" && !r[col("Epic Link")]!.trim())
+        problems.push(`${at}: Epic Link is empty, so nothing links this story to its epic`);
     }
     header.forEach((h, k) => {
       const v = r[k] ?? "";
