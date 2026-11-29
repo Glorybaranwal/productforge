@@ -534,15 +534,22 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     member directory exists. Needs a backend lookup before the UI can show a name.
   - **Done when:** each item is done or has a reason noted here.
 
-- [ ] **PF-087 — Let the Jira sync use a read key** · Module 5 (sprint & export) · branch `m5-export-read-key` ·
+- [x] **PF-087 — Let the Jira sync use a read key** · Module 5 (sprint & export) · branch `m5-export-read-key` ·
       Depends on: PF-083
   - ADR-036 names the Jira sync as a motivating case for API keys, but it cannot use a `read` key: generating
     the export is `POST /api/projects/:id/exports/jira` (it takes options in a body), and enforcement is by HTTP
     method, so a POST demands `write`. Generating an export file reads data and changes none.
   - Two routes out, neither free: exempt that path from the method rule, which weakens the one invariant all
     enforcement rests on; or offer a GET form that takes its options as query parameters, leaving the POST alone.
-  - Until then the sync runs with a `write` key — over-privileged for what it does, though still capped at its
-    owner's role and still unable to approve anything.
+  - Until this landed the sync had to run with a `write` key — over-privileged for what it does, though still
+    capped at its owner's role and still unable to approve anything.
+  - **Done 2026-11-29:** took the GET form, not the exemption (ADR-036 follow-up). `GET /api/projects/:id/exports/jira`
+    takes the same options as query parameters; the POST is untouched for the export page's form. No new exemption was
+    needed - appending an audit row on a safe method is the one already documented in `src/lib/auth-gate.ts`, which the
+    PRD/backlog Markdown and traceability CSV routes use. `JiraExportQuery` converts query strings before validating and
+    takes only `true`/`false` for `includeTasks`, so an unrecognised value is a 400 naming the field, not a silent
+    default. Covered by `tests/unit/exports/jira-query.test.ts` and a read-key test in `api-keys.test.ts` that also
+    pins the POST still refusing a read key.
   - **Done when:** the Jira export can be driven by a `read` key, or this is closed with the reason recorded.
 
 - [ ] **PF-084 — HTTP rate limits and `Retry-After`** · Module 0 (platform) · branch `m0-rate-limit` ·

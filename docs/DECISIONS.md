@@ -921,6 +921,18 @@ an `api_key.first_used` entry (best-effort, through the key's own context, never
 `last_used_at` alone is overwritten by the next use. Two first uses racing may each write one entry.
 
 
+**Follow-up — the Jira sync on a `read` key (PF-087, 2026-11-29):** ADR-036 names the Jira sync as a motivating case
+for keys, but the export was `POST /api/projects/:id/exports/jira`, and since enforcement is by HTTP method, a POST
+demands `write` — over-privileged for something that reads data and changes none. Two ways out: exempt that path from
+the method rule, or add a GET form. **Chosen: a GET form** (`?format=&target=&includeTasks=&subtaskType=`), with the
+POST left alone for the export page's form. The method rule is the one invariant all enforcement rests on, including
+on routes with no role check of their own; a path-based exemption would weaken it everywhere to save one route some
+duplication. The GET needed no new exemption — generating an export only appends an audit row, which is the exception
+already documented in `src/lib/auth-gate.ts` and already used by the PRD and backlog Markdown and traceability CSV
+routes. Query values are strings, so `JiraExportQuery` converts before validating and accepts only `true`/`false` for
+`includeTasks`: a value it doesn't recognise is a 400 naming the field, never a silent default. `rateBucket` matches
+the export paths by path and not by method, so the GET inherits the `export` limit automatically.
+
 ### ADR-037 — HTTP rate limits: Postgres counters, written by nobody the limit applies to (PF-084)
 **Status:** ACCEPTED · 2026-11-23 · decided by Claude acting as PM, at the user's request ("if your system
 could get hammered by bots or abuse, mention rate limiting")
