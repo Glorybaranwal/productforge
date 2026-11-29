@@ -18,6 +18,7 @@ import type { ApiKey, NewApiKey } from "@/src/modules/api-keys/schema";
 import {
   createRlsDb,
   expectPgCode,
+  expectPrivilegeRefusal,
   expectRlsRefusal,
   type RlsHarness,
   USERS,
@@ -213,7 +214,10 @@ describe("deleting, updating and revoking", () => {
     const key = keyFor(USERS.dev, WS.ana);
     await seedKey(key);
     for (const user of [USERS.dev, USERS.ana, USERS.adi])
-      await expectRlsRefusal(h.as(user, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, key.id))));
+      // DELETE is revoked on api_keys (migration 0010): a privilege, not a policy.
+      await expectPrivilegeRefusal(
+        h.as(user, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, key.id))),
+      );
     expect(await rowOf(key.id)).toBeDefined();
   });
 
@@ -263,7 +267,9 @@ describe("deleting, updating and revoking", () => {
       { expiresAt: new Date(Date.now() + 3650 * 864e5) },
       { userId: USERS.pam },
     ])
-      await expectRlsRefusal(
+      // Table UPDATE is revoked; only (revoked_at, last_used_at) are granted, so touching any
+      // other column is a missing column privilege rather than a policy refusing.
+      await expectPrivilegeRefusal(
         h.as(USERS.dev, (tx) => tx.update(apiKeys).set(patch).where(eq(apiKeys.id, key.id))),
       );
     expect(await rowOf(key.id)).toMatchObject({ scope: "read", secretHash: key.secretHash });

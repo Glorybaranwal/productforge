@@ -144,13 +144,41 @@ async function rejection(work: Promise<unknown>): Promise<unknown> {
  * Asserts `work` was refused by row-level security (Postgres 42501, "violates row-level security
  * policy", or the FORBIDDEN the repositories map it to), not by some other error such as a missing column, a NOT NULL or a foreign-key violation.
  */
+const refusal = (work: Promise<unknown>) =>
+  rejection(work).then((err) => {
+    const e = err as Error & { cause?: Error; code?: string };
+    return { e, detail: `${e.message} ${e.cause?.message ?? ""}` };
+  });
+
+/**
+ * Postgres refused because a POLICY said no.
+ *
+ * A missing GRANT raises 42501 as well, and Postgres words it "permission denied", so without this
+ * split a column or table nobody granted looks exactly like a policy doing its job — which is the
+ * one thing these tests exist to tell apart. For that case use `expectPrivilegeRefusal` (PF-086).
+ */
 export async function expectRlsRefusal(work: Promise<unknown>): Promise<void> {
-  const err = (await rejection(work)) as Error & { cause?: Error; code?: string };
-  const detail = `${err.message} ${err.cause?.message ?? ""}`;
+  const { e, detail } = await refusal(work);
+  if (/permission denied/i.test(detail))
+    throw new Error(
+      `Expected a policy refusal, got a missing privilege — that is a grant, not a policy: ${detail.slice(-300)}`,
+    );
   // The repositories turn a 42501 into FORBIDDEN (src/db/scope.ts, isRlsDenial); nothing else does.
-  const mapped = err.code === "FORBIDDEN" && err.message === "You don't have access to do that";
-  if (!mapped && pgError(err)?.code !== "42501" && !/row-level security/i.test(detail))
+  const mapped = e.code === "FORBIDDEN" && e.message === "You don't have access to do that";
+  if (!mapped && pgError(e)?.code !== "42501" && !/row-level security/i.test(detail))
     throw new Error(`Expected an RLS refusal (42501), got: ${detail.slice(-300)}`);
+}
+
+/**
+ * Postgres refused because the role lacks the table or column privilege — a revoked GRANT, not a
+ * policy. Both are 42501, so the test has to say which it means.
+ */
+export async function expectPrivilegeRefusal(work: Promise<unknown>): Promise<void> {
+  const { e, detail } = await refusal(work);
+  if (!/permission denied/i.test(detail))
+    throw new Error(
+      `Expected a missing privilege ("permission denied"), got: ${pgError(e)?.code ?? "no pg code"} ${detail.slice(-300)}`,
+    );
 }
 
 /** Asserts `work` failed with this Postgres error code (23503 foreign key, 23505 unique, …). */

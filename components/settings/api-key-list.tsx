@@ -16,9 +16,13 @@ type Props = {
   onRevoke: (key: ApiKey) => void;
 };
 
-/** There is no member directory to resolve a name from, so another member's key shows a short id. */
-export function ownerLabel(key: ApiKey, currentUserId: string): string {
-  return key.userId === currentUserId ? "Yours" : `Member ${key.userId.slice(0, 8)}`;
+/**
+ * There is no member directory to resolve a name from, so another member's key shows a short id.
+ * Both callers are already inside `!mine`, so the old "Yours" branch could never be reached - and
+ * would have read "Yours's key" if it had been (PF-086).
+ */
+export function ownerLabel(key: Pick<ApiKey, "userId">): string {
+  return `Member ${key.userId.slice(0, 8)}`;
 }
 
 export function ApiKeyList({ keys, currentUserId, revokingId, onRevoke }: Props) {
@@ -47,7 +51,7 @@ export function ApiKeyList({ keys, currentUserId, revokingId, onRevoke }: Props)
               )}
               {!mine && (
                 <Badge className="border-transparent bg-sky-100 text-sky-900">
-                  Another member&apos;s key — {ownerLabel(key, currentUserId)}
+                  Another member&apos;s key — {ownerLabel(key)}
                 </Badge>
               )}
               {status === "active" && confirming !== key.id && (
@@ -79,7 +83,7 @@ export function ApiKeyList({ keys, currentUserId, revokingId, onRevoke }: Props)
               >
                 <p>
                   Revoke <b>{key.name}</b>
-                  {mine ? "" : ` (${ownerLabel(key, currentUserId)}'s key)`}? It stops working{" "}
+                  {mine ? "" : ` (${ownerLabel(key)}'s key)`}? It stops working{" "}
                   <b>immediately</b>, and a revoked key can never be turned back on.
                 </p>
                 <div className="flex gap-2">

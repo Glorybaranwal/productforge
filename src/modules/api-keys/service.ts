@@ -41,6 +41,9 @@ function refuseKeyManagementViaKey(ctx: WorkspaceContext): void {
  * raw 23514, which the error layer would show as an opaque 500, so the same window is checked here
  * and reported as a VALIDATION_ERROR naming the field.
  */
+/** How far a client's clock may run ahead before its expiry is treated as too long, not skewed. */
+const CLOCK_SKEW_MS = 5 * 60_000;
+
 function resolveExpiry(requested: string | undefined, createdAt: Date): string {
   if (requested === undefined)
     return new Date(createdAt.getTime() + DEFAULT_EXPIRY_DAYS * DAY_MS).toISOString();
@@ -49,11 +52,15 @@ function resolveExpiry(requested: string | undefined, createdAt: Date): string {
   const invalid = (message: string) =>
     new AppError("VALIDATION_ERROR", message, [{ path: "expiresAt", message }]);
   if (at.getTime() <= createdAt.getTime()) throw invalid("The expiry must be in the future");
-  if (at.getTime() > latest.getTime())
+  // The browser works this date out from its own clock, so one running a little fast would be
+  // refused for choosing the documented maximum, through no fault of the person using it. Past the
+  // tolerance the request really is too long and is still refused; inside it, the server's clock is
+  // the one that counts, so the date is brought back to the latest the table allows (PF-086).
+  if (at.getTime() > latest.getTime() + CLOCK_SKEW_MS)
     throw invalid(
       `A key can last at most ${MAX_EXPIRY_DAYS} days; the latest expiry is ${latest.toISOString()}`,
     );
-  return at.toISOString();
+  return at.getTime() > latest.getTime() ? latest.toISOString() : at.toISOString();
 }
 
 /**
