@@ -279,6 +279,16 @@ wizard run, and the audit trail covers every way data leaves ProductForge.
 **Consequences:** PF-050's done-when needs a Jira admin and a test project. Some Cloud sites have reported epic
 links failing within one file; PF-054 adds a two-step fallback.
 
+**Follow-up — the two-step split (PF-054, 2026-11-29):** ADR-016 picked `Issue ID` + `Parent` for Cloud, which is
+right, but some sites still will not link a story to an epic created in the same file: the importer resolves the link
+on the issue key, which an epic in the same CSV does not have yet. Atlassian's own guidance is to import the top-level
+issues first and the rest in a second file, JRACLOUD-92272 is open on parent linking, and a team-managed project
+cannot make the epic/child link by CSV at all. So the export takes a `step`: `all` stays the default and is
+byte-identical to before, `epics` writes the epics alone, and `children` writes the stories and sub-tasks with each
+story's Parent set to the epic's real Jira key — from an optional `epicKeys` map, or blank beside an unmapped
+`ProductForge Epic` column for the PM to paste into. CSV only: the JSON export's own notes already say to create the
+epics first, so a step there is refused rather than ignored.
+
 ### ADR-017 — Sprint planning (Module 7)
 **Status:** ACCEPTED · 2026-11-19 · decided by Claude acting as PM, at the user's request
 **Decision:**

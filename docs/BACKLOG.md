@@ -297,10 +297,26 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     version, is rejected, or is marked reviewed (with an optional note). Changes page, banners on backlog / PRD /
     sprint board, gaps in traceability, export warning, project card, activity. Open questions can now be answered
     after Gate 1 through a change. Impact eval added (`tests/ai-evals/impact.eval.ts`). See ADR-018._
-- [ ] **PF-054 — Two-step Jira import fallback** · Depends on: PF-050
+- [~] **PF-054 — Two-step Jira import fallback** · Depends on: PF-050
   - Some Jira Cloud sites (2026 reports) don't link stories to epics created in the same CSV. Offer an "epics
     first" file, then a children file whose Parent column holds the epic keys the PM pastes back in.
   - **Done when:** both files import into a Jira test project and every story shows its epic.
+  - **Code done 2026-11-29; the done-when is not verified** and cannot be from here: it needs the Jira test project
+    PF-050 is still waiting on. Treat this as ready to try, not proven.
+  - Premise re-checked first, and it holds: Atlassian's own guidance is to import top-level issues in one file and
+    the rest in another, because the link resolves on the issue key; JRACLOUD-92272 (open) is a parent-linking bug
+    on CSV import whose accepted workaround is pasting keys into the Parent column; and a team-managed project
+    cannot create the epic/child link by CSV at all.
+  - `step` option on the Jira export: `all` (unchanged default, byte-identical), `epics`, `children`. The children
+    file holds no epic rows; a story's Parent carries the real Jira key from the optional `epicKeys` map, or is left
+    blank beside a `ProductForge Epic` column (leave it unmapped in the wizard) that names the epic for each row. A
+    sub-task's parent is its story, a row in the same file, so it is untouched. Data Center keeps linking by Epic
+    Name, which resolves once the epics exist, and prefers a key when one is given.
+  - CSV only. The JSON export already tells the importer to create epics first, so a step there is refused as a 400
+    rather than accepted and ignored.
+  - `checkJiraCsv` now takes the step and checks each file by its own rules, so a children file whose Parent held an
+    in-file id instead of a Jira key would fail.
+  - Not done: no UI. The option is reachable on the API only, so the PM flow is two requests, not two buttons.
 - [x] **PF-056 — Requirement history view** · Depends on: PF-053
   - On the discovery page, show each requirement's versions side by side (v1 → v2 wording, evidence, the change
     request and reason), like the PRD's version compare.
