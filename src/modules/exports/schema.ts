@@ -27,6 +27,28 @@ export const JiraExportOptions = z.object({
 });
 export type JiraExportOptions = z.infer<typeof JiraExportOptions>;
 
+/**
+ * The same options as query parameters (PF-087), where every value is a string: `includeTasks=false`
+ * has to become a boolean before `JiraExportOptions` sees it. Only those two spellings are accepted,
+ * so `includeTasks=banana` is a 400 naming the field rather than a silent `true`. A parameter that is
+ * absent falls through to the option's own default; an unknown one is ignored, so a caller may add
+ * its own (`?download=1`).
+ */
+export const JiraExportQuery = z
+  .object({
+    format: z.string().optional(),
+    target: z.string().optional(),
+    includeTasks: z.enum(["true", "false"]).optional(),
+    subtaskType: z.string().optional(),
+  })
+  .transform((q) => ({
+    ...(q.format === undefined ? {} : { format: q.format }),
+    ...(q.target === undefined ? {} : { target: q.target }),
+    ...(q.includeTasks === undefined ? {} : { includeTasks: q.includeTasks === "true" }),
+    ...(q.subtaskType === undefined ? {} : { subtaskType: q.subtaskType }),
+  }))
+  .pipe(JiraExportOptions);
+
 /** One block of a description; rendered as plain text for CSV and as Atlassian Document Format for JSON. */
 export type DescriptionBlock =
   | { kind: "p"; text: string }
