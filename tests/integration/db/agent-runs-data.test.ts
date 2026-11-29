@@ -24,6 +24,7 @@ import { BRIEF } from "@/tests/helpers/discovery";
 import {
   createRlsDb,
   expectPgCode,
+  expectPrivilegeRefusal,
   expectRlsRefusal,
   PROJECT,
   type RlsHarness,
@@ -181,7 +182,9 @@ describe("AI run log in Postgres (PF-071)", () => {
     const deleting = h.as(USERS.ana, (tx) =>
       tx.delete(agentRuns).where(eq(agentRuns.id, latest!.id)),
     );
-    await expectRlsRefusal(deleting);
+    // DELETE is not granted on this table at all (migration 0003), so the refusal is a missing
+    // privilege rather than a policy saying no.
+    await expectPrivilegeRefusal(deleting);
     const [row] = await h.db.select().from(agentRuns).where(eq(agentRuns.id, latest!.id));
     expect(row!.error).toBe(latest!.error);
   });

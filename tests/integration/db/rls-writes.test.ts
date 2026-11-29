@@ -8,7 +8,15 @@
 import { sql, type SQL } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createRlsDb, expectRlsRefusal, PROJECT, type RlsHarness, USERS, WS } from "./rls-harness";
+import {
+  createRlsDb,
+  expectAnyRefusal,
+  expectRlsRefusal,
+  PROJECT,
+  type RlsHarness,
+  USERS,
+  WS,
+} from "./rls-harness";
 
 let h: RlsHarness;
 
@@ -261,7 +269,7 @@ describe("a member of another workspace can't write workspace A", () => {
     try {
       expect(await h.as(USERS.ben, (tx) => changed(tx.execute(updateOf(spec))))).toBe(0);
     } catch (err) {
-      await expectRlsRefusal(Promise.reject(err));
+      await expectAnyRefusal(Promise.reject(err));
     }
     expect(await hijacked(spec)).toBe(before);
   });
@@ -280,7 +288,7 @@ describe("a developer in workspace A (ADR-014, ADR-028, ADR-035)", () => {
     try {
       rows = await h.as(USERS.dev, (tx) => changed(tx.execute(updateOf(spec))));
     } catch (err) {
-      await expectRlsRefusal(Promise.reject(err));
+      await expectAnyRefusal(Promise.reject(err));
       rows = 0;
     }
     if (spec.memberWrites.update) expect(rows).toBeGreaterThan(0);

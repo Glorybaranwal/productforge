@@ -173,6 +173,18 @@ export async function expectRlsRefusal(work: Promise<unknown>): Promise<void> {
 }
 
 /**
+ * Postgres refused, and which of the two reasons applied is not the point: a policy that hides the
+ * row and a grant the role never had both leave the data untouched, which is all the caller checks.
+ * For a test whose subject IS the distinction, use the two helpers above and below instead.
+ */
+export async function expectAnyRefusal(work: Promise<unknown>): Promise<void> {
+  const { e, detail } = await refusal(work);
+  const mapped = e.code === "FORBIDDEN" && e.message === "You don't have access to do that";
+  if (!mapped && pgError(e)?.code !== "42501" && !/row-level security/i.test(detail))
+    throw new Error(`Expected a refusal (42501 or FORBIDDEN), got: ${detail.slice(-300)}`);
+}
+
+/**
  * Postgres refused because the role lacks the table or column privilege — a revoked GRANT, not a
  * policy. Both are 42501, so the test has to say which it means.
  */
