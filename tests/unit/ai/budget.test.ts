@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { budgetError, budgetLimits, usageWindow } from "@/src/ai/orchestrator/budget";
 import * as generatePrdRoute from "@/app/api/projects/[id]/prd/generate/route";
@@ -71,12 +71,13 @@ describe("AI budget through the API", () => {
     setLLMClient(undefined);
   });
   afterEach(() => {
-    delete process.env.AI_RUNS_PER_USER_PER_MINUTE;
+    // Restores whatever CI or .env set, instead of deleting the variable outright.
+    vi.unstubAllEnvs();
   });
 
   it("answers 429 with the reason when the user runs too often", async () => {
     const { projectId } = await projectThroughGate1(); // one discovery run in the last minute
-    process.env.AI_RUNS_PER_USER_PER_MINUTE = "1";
+    vi.stubEnv("AI_RUNS_PER_USER_PER_MINUTE", "1");
     const res = await generatePrdRoute.POST(
       new Request("http://localhost/api", {
         method: "POST",

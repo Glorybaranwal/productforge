@@ -217,12 +217,13 @@ const setRole = (role: Role) =>
 beforeEach(() => {
   resetDb();
   setLLMClient(undefined);
-  process.env.AI_RUNS_PER_USER_PER_MINUTE = "1000";
+  vi.stubEnv("AI_RUNS_PER_USER_PER_MINUTE", "1000");
 });
 afterEach(() => {
   actAs(null);
   request.headers = null;
-  delete process.env.AI_RUNS_PER_USER_PER_MINUTE;
+  // Restores whatever CI or .env set, instead of deleting the variable outright.
+  vi.unstubAllEnvs();
 });
 
 describe("route matrix (test plan §4–5, ADR-035)", () => {
