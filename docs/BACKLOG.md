@@ -634,6 +634,22 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     a hostile `epicKeys` value from PF-054 landing in one cell rather than reshaping the file.
   - Not covered: the file is never given to a real Jira importer here — that is still PF-050's done-when.
 
+- [x] **PF-094 — Attack the backlog invariants** · Modules 2-4 · branch `m5-sprint-closeout` ·
+      Depends on: PF-040
+  - CLAUDE.md §7's rules 5, 6 and 7 are the product's promise — a human-approved backlog, every item traceable, and
+    nothing approved by a machine. They were asserted by code review and by the tests of the features that happen
+    to touch them, never attacked on their own.
+  - **Done when:** each rule has a case that tries to break it through a route a caller actually has, and each case
+    is shown to fail without the defence that stops it.
+  - *2026-11-30:* `tests/integration/backlog/invariants.test.ts`, 8 cases. **Nothing broken.** An approved story
+    refuses an in-place edit ("approved and frozen"); `startStoryVersion` adds `v2/DRAFT` and leaves `v1/APPROVED`
+    as it was, and a second call is refused rather than leaving one code with two competing drafts; a requirement
+    code that is unknown, absent, or real only in another workspace is refused; regenerating an approved story is
+    refused, and regenerating its draft leaves exactly one approved row. Red-checked: removing `requireDraft`
+    fails the freeze case, removing `validateLinks` fails both traceability cases.
+  - Committed on this branch rather than its own: GitHub is unreachable from here, so the local `main` is stale and
+    a branch cut from it would read as reverting every merge since.
+
 - [ ] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
       Depends on: PF-013, PF-015
   - Browsers keep their Supabase JWT session (ADR-021); anything that is not a browser authenticates with a
