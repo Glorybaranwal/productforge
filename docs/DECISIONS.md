@@ -1057,3 +1057,44 @@ already makes deliberately, and for the same reason. `displayName` in `src/lib/s
 deriving it; the migration's SQL repeats that rule once, for the backfill only. A member with no name recorded —
 one who has left, or whom RLS hides from the viewer — falls back to the short id.
 
+### ADR-040 — A closed sprint is a record, not a plan (PF-055)
+
+**Context:** closing a sprint writes `completed_points` — the measurement the whole feature exists to produce, and
+the input to every later velocity suggestion. Nothing else in the planner knew a sprint could be closed, so every
+path that rewrites the plan rewrote history with it: `planProjectSprints` rebuilds *all* items from the planner's
+placements, `moveStoryToSprint` moves a story anywhere, and the board flagged closed sprints for being over
+capacity. The recorded number would then describe a set of stories that had since moved away, with nothing
+anywhere saying so.
+
+**Options:**
+
+- *Recompute `completedPoints` from the sprint's current contents.* Then closing records nothing: the number would
+  follow whatever the plan looked like later, so a re-plan after the sprint ended would rewrite what the team
+  delivered.
+- *Snapshot each close into a separate table.* Honest, and the orthodox answer, but it duplicates rows nothing
+  would ever reconcile, and the live board would still show history being shuffled.
+- *Make closed sprints immutable.* Chosen.
+
+**Decision:** a closed sprint takes nothing new and gives nothing up. `planSprints` gains `closed` (never allocate
+into these) and `delivered` (code → its closed sprint). Delivered stories are placed there and count as placed, so a
+story that depends on one is still free to plan, and a pin naming a closed sprint is **not** honoured — it is
+planned into an open sprint instead. A re-plan carries closed rows over verbatim, positions and reasons included.
+`moveStoryToSprint` refuses when either end is closed: taking a story out would contradict the points that sprint
+recorded, and putting one in would claim work the team never did. The board stops warning about closed sprints,
+which only ever asked the team to fix a sprint that was already over.
+
+**The velocity rule is one pure function**, `velocityFor(sprints, teamSize, sprintLengthDays)`, which the board
+computes from rows it has already loaded and `velocitySuggestion` delegates to. It previously lived only inside
+`velocitySuggestion`, which nothing imported — so the UI showed the starting guess for ever, however many sprints
+had been closed. One function, two callers, no second query.
+
+**Nothing is ticked by default in the close panel.** Delivery is not a status this app tracks — DRAFT / APPROVED /
+REJECTED is about authorship — so the PM's ticks are the only evidence velocity is ever built from. A default of
+"all done" would inflate the measurement the first time anyone closed a sprint in a hurry, and an inflated velocity
+is worse than the guess it replaced, because it looks earned.
+
+**Consequences:** a mistaken close cannot be undone through the UI. There is no re-open, and adding one means
+deciding what happens to the stories already carried away, so it waits until someone asks for it. Capacity and goal
+edits stop working on a closed sprint, which is the point. A closed sprint still occupies its place in the calendar
+forecast — that span is wall-clock, and a sprint that happened is part of it.
+

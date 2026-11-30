@@ -306,12 +306,14 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     request and reason), like the PRD's version compare.
   - **Done when:** every requirement with more than one version can be compared, and each version links its CR.
   - 2026-11-22: done — `GET /api/projects/:id/requirements/history`, word diff, "Compare versions" on the discovery page.
-- [~] **PF-055 — Sprint close-out and measured velocity** (stretch) · Depends on: PF-052
+- [x] **PF-055 — Sprint close-out and measured velocity** (stretch) · Module 5 (sprints) ·
+      branch `m5-sprint-closeout` · Depends on: PF-052
   - Close a sprint (done / carried over), move unfinished stories to the next sprint, and suggest velocity from the
     average of the last three closed sprints instead of the 5-points-per-person starting rule (ADR-017).
   - **Done when:** after two closed sprints the suggested velocity is their measured average, and carried-over
-  - **Backend done 2026-11-30; no UI yet, and tests deferred** (the owner asked to build first and test later with
-    injected data bugs and attacks, so this has had no test pass).
+    stories keep their place at the top of the next sprint.
+  - *2026-11-30, backend:* built with no UI and no test pass (the owner asked to build first and test later with
+    injected data bugs and attacks).
   - `sprints` gains `closed_at` and `completed_points` (migration 0014). A check keeps them together, so a
     half-closed row is impossible rather than merely unlikely, and another forbids negative points.
   - `POST /api/sprints/:id/close` takes `{ doneStoryCodes }`. Delivery is not a status this app tracks — DRAFT /
@@ -325,7 +327,14 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     counts as a zero rather than being dropped, which would flatter the average.
   - `service.ts` passed the 300-line rule, so the close-out moved to `closeout.ts`, re-exported from `service.ts`
     so routes still call one entry point; imports go one way only.
-    stories keep their place at the top of the next sprint.
+  - *2026-11-30, finished:* closed sprints are immutable (ADR-040) and the close-out is reachable. Reading the
+    backend back found two defects: the planner knew nothing about `closed_at`, so a re-plan or a drag reshuffled
+    stories through a closed sprint and invalidated the points it had recorded; and `velocitySuggestion` was dead
+    code — nothing imported it — so the settings panel never stopped showing the starting guess. The velocity half
+    of the done-when is **verified** (two closed sprints at 10 and 20 points suggest 15) by executing `velocityFor`
+    and `planSprints` under node's type stripping: 7/7 and 6/6 cases, no test runner being usable here. The
+    carry-over half is built but has never run against a database — that is PF-091. `planProjectSprints` moved to
+    `replan.ts`, mirroring `closeout.ts`, to keep `service.ts` under the 300-line rule (318 → 222).
 
 ## Week 6 — Quality and launch
 
@@ -559,6 +568,20 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Done when:** unit tests show the cap refuses the next call, holds across two eval files, and the report states
     usage and an early stop.
   - *2026-11-22:* built (`tests/ai-evals/token-cap.ts`, `global-setup.ts`); 11 unit tests, red-green checked.
+
+- [ ] **PF-091 — Attack the sprint close-out** · Module 5 (sprints) · Depends on: PF-055
+  - The adversarial pass the owner asked for ("inject data bugs, attack") over close-out — not more happy-path
+    tests. It needs a database (PGlite reaches the repository layer), which is why it is not part of PF-055.
+  - Targets, each one a way the recorded velocity or the carry-over could be corrupted:
+    - a `doneStoryCodes` entry naming a story in **another workspace's** sprint;
+    - two closes of the same sprint **racing**: both pass the `closedAt` check, then both write;
+    - closing sprint 3 while sprint 2 is still open — where does the carry-over land?
+    - a story carried into a sprint that **already holds it**;
+    - story points changed by a **new story version** between the load and the write, so `completed_points`
+      records a total that was never true;
+    - `doneStoryCodes` repeated, empty, or ten thousand long.
+  - **Done when:** each target either provably cannot happen or has a failing case and a fix, and
+    `sprints_closed_together` / `sprints_completed_points` are shown to hold under each.
 
 - [ ] **PF-085 — `db:seed` hardening and tests** · Module 1 (projects) · branch `m1-seed-tests` ·
       Depends on: PF-064
