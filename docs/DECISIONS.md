@@ -1098,3 +1098,52 @@ deciding what happens to the stories already carried away, so it waits until som
 edits stop working on a closed sprint, which is the point. A closed sprint still occupies its place in the calendar
 forecast — that span is wall-clock, and a sprint that happened is part of it.
 
+### ADR-041 — The close-out's guard travels with its write (PF-091)
+
+**Context:** `closeSprint` read the sprint, checked `closedAt`, loaded the backlog and the plan,
+worked out what was finished and what carried over, and then wrote the whole plan back through
+`replacePlan`. The check and the write were separate transactions, and the write replaces *every*
+sprint and placement in the project. Attacking it showed what that costs: two closes of the same
+sprint both passed the guard and both wrote, so the surviving row carried call B's
+`completed_points` while a story call A had recorded as delivered had been carried out to the next
+sprint. Two closes of *different* sprints in one project were worse — neither guard fired at all,
+and the later write simply discarded the earlier close. The sprint's contents matched neither call,
+and nothing anywhere said so. `completed_points` is the only input to measured velocity, so a
+corrupted close quietly corrupts every forecast after it.
+
+**Options:**
+
+- *Take the check into the service and hold a lock there.* The service layer has no lock to hold
+  that both backends share, and inventing one in `src/lib` would put transaction semantics outside
+  the repository, which is the one place allowed to know them.
+- *Write only the rows that changed, instead of the whole plan.* A smaller blast radius, and the
+  honest long-term answer, but it rewrites how every plan write works — `replacePlan` and the
+  planner both assume the plan is replaced wholesale — to fix a bug in one of them.
+- *Carry the precondition into the write.* Chosen.
+
+**Decision:** `replacePlanOnClose(scope, projectId, guard, sprints, items)` applies the plan only if
+`guard.sprintId` is still open **and** exactly `guard.expectClosed` sprints are closed, returning
+false otherwise. `closeSprint` reads that expected set from the same snapshot it computed from, so
+anything that closed in between is detected, not overwritten. The demo store re-checks inside
+`transact`, which is serialised on one queue; Postgres takes the same project row lock `moveStory`
+already takes, then re-reads before deleting. A caller that loses gets a 409 naming the reason
+rather than a silent half-write.
+
+**Two smaller findings from the same pass, fixed with it.** The validation error named every code
+that was not in the sprint, so 10 000 codes produced an 89 KB message — an attacker-chosen request
+size amplified into the response. `doneStoryCodes` is now capped at 500 (a sprint holds tens) and
+the message names ten and counts the rest. And `measuredVelocity` clamped its average up to 1, so a
+sprint that delivered nothing reported a *measured* velocity of one point, which would then become
+the capacity of every sprint planned afterwards and admit nothing. It now returns the true average,
+zero included, and `velocityFor` treats a window that delivered nothing as no measurement at all and
+keeps ADR-017's starting rule. Zero is an honest measurement of delivery and a useless estimate of
+capacity; the two are not the same number.
+
+**Consequences:** closing is now a compare-and-set, so a client that holds a stale board gets a
+conflict instead of a merge — correct, and the board reloads on the error. The guard compares the
+*set* of closed sprints, so any concurrent close in the project loses, not only one touching the
+same sprint; that is stricter than strictly necessary and is the safe direction. The Postgres
+implementation has not been executed: `tests/integration/sprints/close-out-attacks.test.ts` runs on
+the demo store, and the pg path is checked by types and by the lock it borrows, which is why
+PF-060's E2E pass still matters.
+

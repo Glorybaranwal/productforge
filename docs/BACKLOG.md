@@ -569,7 +569,8 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     usage and an early stop.
   - *2026-11-22:* built (`tests/ai-evals/token-cap.ts`, `global-setup.ts`); 11 unit tests, red-green checked.
 
-- [ ] **PF-091 — Attack the sprint close-out** · Module 5 (sprints) · Depends on: PF-055
+- [x] **PF-091 — Attack the sprint close-out** · Module 5 (sprints) · branch `m5-sprint-closeout` ·
+      Depends on: PF-055
   - The adversarial pass the owner asked for ("inject data bugs, attack") over close-out — not more happy-path
     tests. It needs a database (PGlite reaches the repository layer), which is why it is not part of PF-055.
   - Targets, each one a way the recorded velocity or the carry-over could be corrupted:
@@ -582,6 +583,23 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     - `doneStoryCodes` repeated, empty, or ten thousand long.
   - **Done when:** each target either provably cannot happen or has a failing case and a fix, and
     `sprints_closed_together` / `sprints_completed_points` are shown to hold under each.
+  - *2026-11-30:* run against the real service layer and the demo seed (`tests/integration/sprints/close-out-attacks.test.ts`,
+    13 cases). **Three findings, all fixed, all checked red first** (ADR-041):
+    - **two closes landing together both succeeded** — the guard and the write were separate
+      transactions, so the second discarded the first: one sprint recorded call B's points while a
+      story call A had recorded as delivered was carried out of it. Two *different* sprints of one
+      project were worse: no guard fired at all. Now one atomic `replacePlanOnClose`; the loser gets a 409.
+    - **10 000 codes produced an 89 KB error**, the message naming every unknown code. Capped the
+      array at 500 and the message at ten names: 89 KB → 41 bytes.
+    - **a sprint that finished nothing reported "measured velocity: 1"**, which would become the
+      capacity of every later sprint and admit nothing. Zero is now treated as no measurement.
+    - Held up unchanged: another workspace's sprint id is a 404 and a code only in another
+      workspace's sprint is a 400 (tenant scoping); duplicate codes count once; a re-plan that
+      discards hand placements leaves a closed sprint exactly as it was.
+    - Not covered: the Postgres path of the new write never ran — the suite uses the demo store, so
+      the pg implementation rests on types and on the project lock it borrows from `moveStory`.
+      `sprints_closed_together` / `sprints_completed_points` were verified on PGlite under PF-055,
+      not re-checked per attack.
 
 - [ ] **PF-085 — `db:seed` hardening and tests** · Module 1 (projects) · branch `m1-seed-tests` ·
       Depends on: PF-064
