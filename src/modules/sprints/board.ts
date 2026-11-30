@@ -10,7 +10,7 @@ import type { BacklogContext } from "@/src/modules/stories/state";
 
 import { blockingReason, type PlanStory } from "./planner";
 import type { PlanRows } from "./repository";
-import { nextMonday, sprintDates, suggestedVelocity } from "./schema";
+import { nextMonday, sprintDates, suggestedVelocity, velocityFor } from "./schema";
 
 export type BoardStory = {
   id: string;
@@ -41,6 +41,10 @@ export type BoardSprint = {
   autoGoal: boolean;
   capacity: number;
   points: number;
+  /** When the sprint was closed, or null while it is open (PF-055). Closed sprints are read-only. */
+  closedAt: string | null;
+  /** Points the team actually finished, recorded at close. Null while the sprint is open. */
+  completedPoints: number | null;
   stories: BoardStory[];
 };
 
@@ -50,6 +54,11 @@ export type SprintBoard = {
   /** Saved settings, or the defaults planning would use (saved: false). */
   settings: { velocity: number; startDate: string; saved: boolean };
   suggestedVelocity: number;
+  /**
+   * The velocity to offer the PM (PF-055): measured from closed sprints once there are any,
+   * otherwise the starting rule -- the same number `velocitySuggestion` returns.
+   */
+  velocity: { points: number; measured: boolean; fromSprints: number };
   teamSize: number;
   sprintLengthDays: number;
   sprints: BoardSprint[];
@@ -150,6 +159,8 @@ export function buildBoard(
       autoGoal: sp.autoGoal,
       capacity: sp.capacityPoints,
       points: stories.reduce((n, s) => n + (s.points ?? 0), 0),
+      closedAt: sp.closedAt,
+      completedPoints: sp.completedPoints,
       stories,
     };
   });
@@ -168,6 +179,9 @@ export function buildBoard(
 
   const warnings: string[] = [];
   for (const sp of sprints) {
+    // A closed sprint is history. Flagging it for being over capacity, or for a dependency that
+    // has since moved, asks the team to fix a sprint that is already over (PF-055).
+    if (sp.closedAt !== null) continue;
     if (sp.points > sp.capacity)
       warnings.push(`Sprint ${sp.number} is over capacity: ${sp.points} of ${sp.capacity} points`);
     for (const s of sp.stories)
@@ -183,6 +197,7 @@ export function buildBoard(
     ready: plannable.length > 0,
     settings,
     suggestedVelocity: suggestedVelocity(project.teamSize, length),
+    velocity: velocityFor(rows.sprints, project.teamSize, length),
     teamSize: project.teamSize,
     sprintLengthDays: length,
     sprints,

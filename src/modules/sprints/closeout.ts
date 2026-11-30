@@ -13,7 +13,7 @@ import type { WorkspaceContext } from "@/src/modules/workspaces/schema";
 
 import type { SprintBoard } from "./board";
 import { sprintRepository } from "./repository";
-import { measuredVelocity, SprintClose, suggestedVelocity, type SprintItem } from "./schema";
+import { SprintClose, velocityFor, type SprintItem } from "./schema";
 import { audit, ensureSettings, refreshAutoGoals } from "./service";
 
 /**
@@ -27,15 +27,7 @@ export async function velocitySuggestion(
 ): Promise<{ points: number; measured: boolean; fromSprints: number }> {
   const b = await loadBacklog(ctx, projectId);
   const rows = await sprintRepository.load(ctx, projectId);
-  const closed = rows.sprints.filter((s) => s.closedAt !== null);
-  const measured = measuredVelocity(rows.sprints);
-  return measured === null
-    ? {
-        points: suggestedVelocity(b.project.teamSize, b.project.sprintLengthDays),
-        measured: false,
-        fromSprints: 0,
-      }
-    : { points: measured, measured: true, fromSprints: Math.min(closed.length, 3) };
+  return velocityFor(rows.sprints, b.project.teamSize, b.project.sprintLengthDays);
 }
 
 /**

@@ -5,19 +5,16 @@ import { recordAudit } from "@/src/modules/audit/service";
 import { loadBacklog, type BacklogContext } from "@/src/modules/stories/state";
 import type { WorkspaceContext } from "@/src/modules/workspaces/schema";
 
-import { buildBoard, planStories, type SprintBoard } from "./board";
+import { buildBoard, type SprintBoard } from "./board";
 import { autoGoal } from "./goals";
-import { planSprints } from "./planner";
 import { sprintRepository, type PlanRows } from "./repository";
 import {
   nextMonday,
-  PlanRequest,
   SprintMove,
   SprintSettingsInput,
   SprintUpdate,
   suggestedVelocity,
   type Sprint,
-  type SprintItem,
   type SprintSettings,
 } from "./schema";
 
@@ -29,7 +26,7 @@ export type SprintStatus = {
   warnings: number;
 };
 
-async function load(
+export async function load(
   ctx: WorkspaceContext,
   projectId: string,
 ): Promise<{ b: BacklogContext; rows: PlanRows }> {
@@ -134,88 +131,6 @@ export async function saveSprintSettings(
   return getSprintBoard(ctx, projectId);
 }
 
-/** Automatic plan (PF-052): dependencies first, never over capacity, Must → Should → Could. */
-export async function planProjectSprints(
-  ctx: WorkspaceContext,
-  projectId: string,
-  input: unknown,
-): Promise<SprintBoard> {
-  requireRole(ctx.role, MANAGER_ROLES, "plan sprints");
-  const { keepPinned } = parseOrThrow(PlanRequest, input ?? {});
-  const { b, rows } = await load(ctx, projectId);
-  const { plannable, unplannable } = planStories(b);
-  if (!plannable.length) {
-    throw new AppError("CONFLICT", "Approve at least one story before planning sprints");
-  }
-  const now = nowIso();
-  const { velocity } = await ensureSettings(ctx, b, rows);
-  const existing = new Map(rows.sprints.map((s) => [s.number, s]));
-  const codes = new Set(plannable.map((s) => s.code));
-  const pinned = new Map(
-    keepPinned
-      ? rows.items
-          .filter((i) => i.pinned && codes.has(i.storyCode))
-          .map((i) => [i.storyCode, i.sprintNumber])
-      : [],
-  );
-  const result = planSprints(plannable, {
-    capacity: (n) => existing.get(n)?.capacityPoints ?? velocity,
-    pinned,
-    unplannable,
-  });
-
-  // Sprints 1..last used; a later sprint the PM customised (goal or capacity) is kept too.
-  const customised = rows.sprints
-    .filter((s) => !s.autoGoal || s.capacityPoints !== velocity)
-    .map((s) => s.number);
-  const last = Math.max(0, ...result.placements.map((p) => p.sprint), ...customised);
-  const items: SprintItem[] = [];
-  const position = new Map<number, number>();
-  for (const p of result.placements) {
-    const at = position.get(p.sprint) ?? 0;
-    position.set(p.sprint, at + 1);
-    items.push({
-      workspaceId: ctx.workspace.id,
-      projectId,
-      storyCode: p.code,
-      sprintNumber: p.sprint,
-      position: at,
-      pinned: pinned.has(p.code),
-      reason: p.reason,
-      updatedAt: now,
-    });
-  }
-  const sprints: Sprint[] = Array.from({ length: last }, (_, i) => {
-    const old = existing.get(i + 1);
-    return old
-      ? { ...old, updatedAt: now }
-      : {
-          id: newId(),
-          workspaceId: ctx.workspace.id,
-          projectId,
-          number: i + 1,
-          goal: "",
-          autoGoal: true,
-          closedAt: null,
-          completedPoints: null,
-          capacityPoints: velocity,
-          createdAt: now,
-          updatedAt: now,
-        };
-  });
-  await sprintRepository.replacePlan(ctx, projectId, sprints, items);
-  await audit(ctx, projectId, "sprints.planned", {
-    sprints: {
-      from: rows.sprints.length || null,
-      to: Math.max(0, ...result.placements.map((p) => p.sprint)),
-    },
-    stories: { from: null, to: items.length },
-    unplanned: { from: null, to: result.unplanned.length },
-    keptByHand: { from: null, to: pinned.size },
-  });
-  return refreshAutoGoals(ctx, projectId);
-}
-
 /** Drag-and-drop / "Move to" (PF-052). The move is pinned; the board flags any problem it causes. */
 export async function moveStoryToSprint(
   ctx: WorkspaceContext,
@@ -229,6 +144,12 @@ export async function moveStoryToSprint(
   if (!story) throw new AppError("NOT_FOUND", `${move.storyCode} isn't in this backlog`);
   const from = rows.items.find((i) => i.storyCode === story.code)?.sprintNumber ?? null;
   if (move.sprintNumber === from) return getSprintBoard(ctx, projectId);
+  // Neither end of the move may be a closed sprint: taking a story out would contradict the points
+  // that sprint recorded, and putting one in would claim work the team never did (PF-055).
+  const closedSprint = (n: number | null) =>
+    n === null ? null : (rows.sprints.find((s) => s.number === n && s.closedAt !== null) ?? null);
+  const shut = closedSprint(from) ?? closedSprint(move.sprintNumber);
+  if (shut) throw new AppError("CONFLICT", `Sprint ${shut.number} is closed`);
   let target: Sprint | null = null;
   let create: Sprint | null = null;
   if (move.sprintNumber !== null) {
@@ -296,3 +217,4 @@ export async function updateSprint(
 }
 
 export * from "./closeout";
+export * from "./replan";

@@ -2,12 +2,15 @@
 
 import { useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { plural } from "@/src/lib/format";
 import { cn } from "@/src/lib/utils";
 import type { BoardSprint, BoardStory } from "@/src/modules/sprints/board";
 import { formatDay } from "@/src/modules/sprints/schema";
 
+import { CloseSprintPanel } from "./sprint-close";
 import { StoryChip } from "./story-chip";
 
 export type BoardActions = {
@@ -21,6 +24,8 @@ export type BoardActions = {
     sprint: BoardSprint,
     patch: { goal?: string; capacityPoints?: number },
   ) => Promise<void>;
+  /** Record what was finished and carry the rest into the next sprint (PF-055). */
+  closeSprint: (sprint: BoardSprint, doneStoryCodes: string[]) => Promise<void>;
 };
 
 /** A place stories can be dropped: a sprint, the next new sprint, or "Not planned". */
@@ -118,9 +123,44 @@ function CapacityBar({ sprint, actions }: { sprint: BoardSprint; actions: BoardA
 
 export function SprintColumn({ sprint, actions }: { sprint: BoardSprint; actions: BoardActions }) {
   const n = sprint.number;
+  const [closing, setClosing] = useState(false);
   const saveGoal = (value: string) => {
     if (value.trim() !== sprint.goal) void actions.updateSprint(sprint, { goal: value.trim() });
   };
+
+  // A closed sprint is the record of what the team delivered: no drop zone, no editing, and its
+  // stories keep their place (PF-055).
+  if (sprint.closedAt !== null) {
+    return (
+      <section
+        aria-label={`Sprint ${n}, closed`}
+        className="flex flex-col gap-3 rounded-xl border bg-muted/40 p-4"
+      >
+        <header className="space-y-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-base font-semibold">Sprint {n}</h2>
+            <span className="rounded-full border bg-background px-2 py-0.5 text-xs font-medium">
+              Closed
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {formatDay(sprint.start)} – {formatDay(sprint.end, true)} ·{" "}
+            {plural(sprint.completedPoints ?? 0, "point")} finished ·{" "}
+            {plural(sprint.stories.length, "story", "stories")}
+          </p>
+          {sprint.goal && <p className="text-sm">{sprint.goal}</p>}
+        </header>
+        <StoryList
+          stories={sprint.stories}
+          sprint={n}
+          actions={actions}
+          readOnly
+          empty="Nothing was recorded in this sprint."
+        />
+      </section>
+    );
+  }
+
   return (
     <DropZone label={`Sprint ${n}`} target={n} actions={actions}>
       <header className="space-y-2">
@@ -154,6 +194,29 @@ export function SprintColumn({ sprint, actions }: { sprint: BoardSprint; actions
           </p>
         )}
       </header>
+      {closing ? (
+        <CloseSprintPanel
+          sprint={sprint}
+          busy={actions.busy}
+          onConfirm={(done) => {
+            setClosing(false);
+            void actions.closeSprint(sprint, done);
+          }}
+          onCancel={() => setClosing(false)}
+        />
+      ) : (
+        sprint.stories.length > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="self-start"
+            disabled={actions.busy}
+            onClick={() => setClosing(true)}
+          >
+            Close sprint {n}
+          </Button>
+        )
+      )}
       <StoryList stories={sprint.stories} sprint={n} actions={actions} empty="Drop stories here." />
     </DropZone>
   );
@@ -206,17 +269,19 @@ function StoryList({
   sprint,
   actions,
   empty,
+  readOnly = false,
 }: {
   stories: BoardStory[];
   sprint: number | null;
   actions: BoardActions;
   empty: string;
+  readOnly?: boolean;
 }) {
   if (!stories.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
   return (
     <ul className="space-y-2">
       {stories.map((s) => (
-        <StoryChip key={s.code} story={s} sprint={sprint} actions={actions} />
+        <StoryChip key={s.code} story={s} sprint={sprint} actions={actions} readOnly={readOnly} />
       ))}
     </ul>
   );

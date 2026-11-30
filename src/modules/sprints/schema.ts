@@ -55,6 +55,31 @@ export const SprintClose = z.object({
     .transform((codes) => [...new Set(codes)]),
 });
 
+/**
+ * The velocity to offer the PM (PF-055): what the team has actually finished once any sprint has
+ * been closed, and the 5-points-per-person starting rule until then (ADR-017). The starting rule is
+ * a guess that only ever gets less true; a measurement replaces it as soon as one exists.
+ *
+ * Pure, and takes the sprint rows the caller already has, so the board does not pay for a second
+ * query to show the same number the service computes.
+ */
+export function velocityFor(
+  sprints: Pick<Sprint, "number" | "closedAt" | "completedPoints">[],
+  teamSize: number,
+  sprintLengthDays: number,
+): { points: number; measured: boolean; fromSprints: number } {
+  const measured = measuredVelocity(sprints);
+  if (measured === null) {
+    return {
+      points: suggestedVelocity(teamSize, sprintLengthDays),
+      measured: false,
+      fromSprints: 0,
+    };
+  }
+  const counted = sprints.filter((s) => s.closedAt !== null && s.completedPoints !== null).length;
+  return { points: measured, measured: true, fromSprints: Math.min(counted, VELOCITY_WINDOW) };
+}
+
 export const SprintUpdate = z
   .object({
     goal: z.string().trim().max(300, "Keep the goal under 300 characters").optional(),
