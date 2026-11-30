@@ -1,6 +1,6 @@
 /**
  * Module-resolution hooks that let plain node load this repo's TypeScript: "@/..." aliases,
- * TypeScript's extensionless imports, and "vitest" mapped to a small shim.
+ * TypeScript's extensionless imports, "vitest" mapped to a small shim, and "next/headers" to a stub.
  *
  * Why this exists: in the environment Claude reaches this repo from, no test runner starts --
  * vitest wants a rolldown native binding and tsx/`next build` want an esbuild one, and neither is
@@ -23,6 +23,8 @@ export async function resolve(specifier, context, next) {
   const root = process.env.REPO;
   let spec = specifier;
   if (spec === "vitest") spec = new URL("./vitest-shim.mjs", import.meta.url).href;
+  // next/headers is exposed only to the bundler, so plain node cannot resolve it; vitest aliases it.
+  if (spec === "next/headers") spec = new URL("./next-headers-stub.mjs", import.meta.url).href;
   if (spec.startsWith("@/") && root) spec = pathToFileURL(`${root}/${spec.slice(2)}`).href;
   try {
     return await next(spec, context);
