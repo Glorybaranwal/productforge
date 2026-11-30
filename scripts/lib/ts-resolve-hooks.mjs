@@ -25,6 +25,9 @@ export async function resolve(specifier, context, next) {
   if (spec === "vitest") spec = new URL("./vitest-shim.mjs", import.meta.url).href;
   // next/headers is exposed only to the bundler, so plain node cannot resolve it; vitest aliases it.
   if (spec === "next/headers") spec = new URL("./next-headers-stub.mjs", import.meta.url).href;
+  if (spec === "next/server") spec = new URL("./next-server-stub.mjs", import.meta.url).href;
+  if (spec === "next/navigation")
+    spec = new URL("./next-navigation-stub.mjs", import.meta.url).href;
   if (spec.startsWith("@/") && root) spec = pathToFileURL(`${root}/${spec.slice(2)}`).href;
   try {
     return await next(spec, context);
