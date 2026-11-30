@@ -693,6 +693,24 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     abandoned counter query cannot retain its pooled connection. Needs a run to see what a cap would do to
     `db:audit` and `db:check`, which share that pool.
 
+- [x] **PF-090 — Scan the client bundle for secrets in CI (SEC-04)** · Module 0 (platform) · branch `m0-bundle-scan` ·
+      Depends on: PF-016
+  - SEC-04 asks that AI and service keys never reach the browser, checked by a CI step that scans the client bundle.
+    The architecture already keeps server-only code out of the client graph, but nothing checked the result: one
+    mis-named `NEXT_PUBLIC_`, or an import dragging a server module into a client component, would ship a key to
+    every visitor and no test would notice.
+  - `pnpm scan:client` walks `.next/static` after `pnpm build` and fails on key-shaped values: OpenAI keys, JWTs,
+    ProductForge keys, Supabase secret keys, database URLs carrying a password, and the `service_role` role name.
+    Source maps are scanned too, since they are served and carry the original text.
+  - Values only, never variable names: a bundle legitimately mentions `OPENAI_API_KEY` in a thrown message, while the
+    value has no reason to be there. Each pattern is guarded so it cannot fire inside a longer identifier — a
+    minified `.disk-aaaa…` class is not an OpenAI key. Findings are reported masked, with the file and line.
+  - No allow-list: this codebase has no browser Supabase client (ADR-023), so even a public anon JWT in the bundle is
+    worth a look. An empty or missing `.next/static` fails the step rather than passing silently, so a broken build
+    cannot look like a clean one.
+  - **Done when:** CI fails if a key-shaped value is in the client bundle, and the detector has tests. Both done
+    2026-11-30; the scanner was also run against a real local build (27 files) and reported nothing.
+
 ## Later (not scheduled)
 
 - Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·
