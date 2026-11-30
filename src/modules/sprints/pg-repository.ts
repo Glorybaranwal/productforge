@@ -8,6 +8,7 @@ import type { Sprint, SprintItem } from "./schema";
 
 const toSprint = (r: typeof sprints.$inferSelect): Sprint => ({
   ...r,
+  closedAt: r.closedAt?.toISOString() ?? null,
   createdAt: r.createdAt.toISOString(),
   updatedAt: r.updatedAt.toISOString(),
 });
@@ -15,7 +16,7 @@ const toItem = (r: typeof sprintItems.$inferSelect): SprintItem => ({
   ...r,
   updatedAt: r.updatedAt.toISOString(),
 });
-const DATES = ["createdAt", "updatedAt"] as const;
+const DATES = ["createdAt", "updatedAt", "closedAt"] as const;
 const rowsOf = <T extends Record<string, unknown>>(rows: T[], workspaceId: string) =>
   rows.map((r) => ({ ...withDates(r, DATES), workspaceId })) as never;
 

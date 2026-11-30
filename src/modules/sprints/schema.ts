@@ -33,10 +33,27 @@ export const Sprint = z.object({
   autoGoal: z.boolean(),
   /** Capacity for this sprint; starts at the velocity, lower it for holidays. */
   capacityPoints: z.number().int().min(0).max(500),
+  /** When the PM closed it (PF-055). Null while it is open; a closed sprint is history. */
+  closedAt: z.iso.datetime().nullable(),
+  /** Points finished, recorded at close. Null while open; the two always move together. */
+  completedPoints: z.number().int().min(0).nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
 export type Sprint = z.infer<typeof Sprint>;
+
+/**
+ * Closing a sprint (PF-055). The PM says which of its stories were finished; the rest carry over.
+ * Delivery is not a status this app tracks -- a story is DRAFT, APPROVED or REJECTED, which is
+ * about authorship, not about whether the team shipped it -- so the finished set has to be told to
+ * us rather than inferred.
+ */
+export const SprintClose = z.object({
+  doneStoryCodes: z
+    .array(z.string().regex(/^US-\d{3,}$/, "Unknown story"))
+    .default([])
+    .transform((codes) => [...new Set(codes)]),
+});
 
 export const SprintUpdate = z
   .object({
@@ -115,4 +132,28 @@ export function formatDay(iso: string, withYear = false): string {
  */
 export function suggestedVelocity(teamSize: number, sprintLengthDays: number): number {
   return Math.max(1, Math.round(teamSize * 5 * (sprintLengthDays / 14)));
+}
+
+/** How many closed sprints the measured velocity averages over. */
+export const VELOCITY_WINDOW = 3;
+
+/**
+ * Velocity from what the team actually finished (PF-055): the mean of the last `VELOCITY_WINDOW`
+ * closed sprints, rounded. Null until at least one sprint has been closed, which is when the
+ * caller falls back to `suggestedVelocity`'s starting rule.
+ *
+ * Takes the sprints in any order and picks the highest-numbered closed ones, so a caller does not
+ * have to sort first. A closed sprint that finished nothing counts as a zero: a bad sprint is
+ * evidence about the team's pace too, and dropping it would flatter the average.
+ */
+export function measuredVelocity(
+  sprints: Pick<Sprint, "number" | "closedAt" | "completedPoints">[],
+): number | null {
+  const closed = sprints
+    .filter((s) => s.closedAt !== null && s.completedPoints !== null)
+    .sort((a, b) => b.number - a.number)
+    .slice(0, VELOCITY_WINDOW);
+  if (!closed.length) return null;
+  const total = closed.reduce((sum, s) => sum + (s.completedPoints ?? 0), 0);
+  return Math.max(1, Math.round(total / closed.length));
 }
