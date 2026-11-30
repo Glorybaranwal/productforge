@@ -664,6 +664,23 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     explicitly. `tests/integration/impact/api-key-decisions.test.ts`, 5 cases; red-checked by
     removing both new guards, which fails exactly those two cases and leaves the human path green.
 
+- [x] **PF-096 — Pin what an API key is allowed to be** · Module 0 (platform) ·
+      branch `m5-sprint-closeout` · Depends on: PF-083
+  - Follows PF-095, which found one missing guard in this area. The scope model itself had no test the local runner
+    could execute — `tests/unit/lib/api-key.test.ts` needs `vi.mock` — so none of it had ever run outside CI.
+  - **Done when:** both layers of the scope model are pinned, a key cannot outlive the access it borrows, a bad key
+    is told nothing useful, and each case fails without the thing that stops it.
+  - *2026-11-30:* `tests/integration/api-keys/scope.test.ts`, 11 cases. **No bugs: the model holds, in two
+    independent layers.** A read key is refused outright on a mutating request, *and* `effectiveRole` caps it to the
+    weakest role whatever its owner holds — so even if the surface header were ever wrong, every manager-gated
+    action still refuses it on role alone. Also pinned: revoked, expired, and owner-left-the-workspace all refuse;
+    unknown prefix, wrong secret and malformed header give one identical message, so there is no oracle; a key can
+    neither mint nor revoke a key; and `requestSurface` classifies by method, treating an unknown method as
+    mutating and anything off `/api` as a page.
+  - Checked by inspection as well: every `GET` handler under `app/api` writes nothing but an audit row, which is
+    the carve-out `auth-gate.ts` documents ("anything beyond audit on a safe method is a defect: make the route a
+    POST"). `recordExport` is audit-only.
+
 - [ ] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
       Depends on: PF-013, PF-015
   - Browsers keep their Supabase JWT session (ADR-021); anything that is not a browser authenticates with a
