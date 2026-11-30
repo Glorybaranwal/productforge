@@ -556,6 +556,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Exclude `REJECTED` stories from the backlog need-check, so a project with rejected stories stops re-running it.
   - Cover the resume branches that have no test: a PRD draft with no approval, and stories with no sprints.
   - **Done when:** each item above is done or has a reason noted here, and one test fails if the seed script
+    stops loading.
   - **Done 2026-11-29.** `tests/integration/scripts/db-seed.test.ts` runs the real script in a child process, so a
     module-resolution break fails a test instead of a deploy - the script must stay CommonJS, and nothing else
     imports it, which is why a script that could not load passed every check. It covers the `DATA_DRIVER` refusal and
@@ -569,12 +570,23 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Reason noted, not done:** the unknown-email message has no test. It is reached only after a successful
     `auth.users` lookup, so covering it needs a live database, like the rest of `tests/integration/db`. The argument
     parsing that guards it is covered above.
-    stops loading.
 
 ## Week 9 — Access control and abuse limits (2026-11-22)
 
 > Why now: the pipeline is built and all of its data is in Postgres, so the remaining work is making the public
 > URL safe to hand out. See ADR-036. Each task below is one module, one branch, one pull request.
+
+- [x] **PF-092 — `sslFor`'s "no CA" test only passed where PF-067 was not set up** · Module 0 (platform) ·
+      branch `m1-seed-tests` · Depends on: PF-067
+  - Found by executing the whole test corpus locally for the first time (59 files, 464 cases). The case asserting
+    that a missing CA refuses the connection cleared `DATABASE_CA_CERT` but let the lookup fall through to
+    `DEFAULT_CA_FILE`, which is `certs/supabase-prod-ca.crt` — the path PF-067 tells the developer to save their CA
+    to. So it passed in CI, where `certs/*.crt` is gitignored, and failed on any machine actually configured.
+  - **Done when:** the case passes whether or not a CA is present at the default path.
+  - *2026-11-30:* it now points `DATABASE_CA_CERT_FILE` at a path that cannot exist. Verified both ways by running
+    the suite from two working directories, the default path being relative: 5/6 → 6/6 with the CA on disk, and
+    6/6 → 6/6 without it. Committed on this branch rather than its own: GitHub is unreachable from here (the proxy
+    refuses it), so the local `main` is stale and a branch cut from it would show every merge since as a revert.
 
 - [ ] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
       Depends on: PF-013, PF-015
