@@ -37,7 +37,7 @@ async function load(
   return { b, rows: await sprintRepository.load(ctx, projectId) };
 }
 
-async function audit(
+export async function audit(
   ctx: WorkspaceContext,
   projectId: string,
   action: string,
@@ -46,8 +46,11 @@ async function audit(
   await recordAudit(ctx, { entityType: "project", entityId: projectId, action, diff });
 }
 
-/** Re-writes the goals the planner owns (autoGoal) after stories move. */
-async function refreshAutoGoals(ctx: WorkspaceContext, projectId: string): Promise<SprintBoard> {
+/** Re-writes the goals the planner owns (autoGoal) after stories move. Shared with closeout.ts. */
+export async function refreshAutoGoals(
+  ctx: WorkspaceContext,
+  projectId: string,
+): Promise<SprintBoard> {
   const { b, rows } = await load(ctx, projectId);
   const board = buildBoard(b, rows, b.project);
   for (const sp of board.sprints) {
@@ -61,7 +64,7 @@ async function refreshAutoGoals(ctx: WorkspaceContext, projectId: string): Promi
 }
 
 /** Planning or placing the first story by hand saves the suggested settings the board showed. */
-async function ensureSettings(
+export async function ensureSettings(
   ctx: WorkspaceContext,
   b: BacklogContext,
   rows: PlanRows,
@@ -193,6 +196,8 @@ export async function planProjectSprints(
           number: i + 1,
           goal: "",
           autoGoal: true,
+          closedAt: null,
+          completedPoints: null,
           capacityPoints: velocity,
           createdAt: now,
           updatedAt: now,
@@ -244,6 +249,8 @@ export async function moveStoryToSprint(
         number: last + 1,
         goal: "",
         autoGoal: true,
+        closedAt: null,
+        completedPoints: null,
         capacityPoints: (await ensureSettings(ctx, b, rows)).velocity,
         createdAt: now,
         updatedAt: now,
@@ -287,3 +294,5 @@ export async function updateSprint(
   }
   return refreshAutoGoals(ctx, sprint.projectId);
 }
+
+export * from "./closeout";
