@@ -619,6 +619,21 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
 > Why now: the pipeline is built and all of its data is in Postgres, so the remaining work is making the public
 > URL safe to hand out. See ADR-036. Each task below is one module, one branch, one pull request.
 
+- [x] **PF-093 — Attack the Jira export** · Module 5 (exports) · branch `m5-sprint-closeout` ·
+      Depends on: PF-050
+  - The export is where this app's data leaves for someone else's spreadsheet or issue tracker, so a story's own
+    text is untrusted input to a file format. Same instruction as PF-091: attack it, don't add happy-path tests.
+  - **Done when:** a hostile story title cannot change the exported file's shape or meaning, and each case is shown
+    to fail without the defence that stops it.
+  - *2026-11-30:* `tests/integration/exports/jira-csv-attacks.test.ts`, 8 cases, end to end through `exportJira`.
+    **No bugs found — `csvCell` already defends both attacks**, which is worth recording as much as a fix: a
+    formula leader (`=`, `+`, `-`, `@`, tab, CR) is prefixed with `'`, and a title carrying `","` and a CRLF is
+    quoted, so it cannot inject a row. Checked by removing each defence in turn: without the formula guard 2 cases
+    fail, without quoting 3 do and the row injection actually lands. Also covered: tenant isolation (another
+    workspace's project is a 404), GET/POST parity for PF-087's read key, the refusal when nothing is approved, and
+    a hostile `epicKeys` value from PF-054 landing in one cell rather than reshaping the file.
+  - Not covered: the file is never given to a real Jira importer here — that is still PF-050's done-when.
+
 - [ ] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
       Depends on: PF-013, PF-015
   - Browsers keep their Supabase JWT session (ADR-021); anything that is not a browser authenticates with a
