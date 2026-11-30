@@ -46,6 +46,11 @@ describe("sslFor", () => {
 
   it("refuses to connect at all rather than skip the check, and says where to get the CA", () => {
     delete process.env.DATABASE_CA_CERT;
+    // Point the file at nothing, rather than letting the lookup fall through to DEFAULT_CA_FILE:
+    // that path holds the developer's own saved CA on any machine set up per PF-067, so leaving it
+    // to the fallback makes this case pass only where the repo has NOT been set up -- CI, where
+    // certs/*.crt is gitignored. It was failing locally for exactly that reason.
+    process.env.DATABASE_CA_CERT_FILE = join(mkdtempSync(join(tmpdir(), "pf-no-ca-")), "absent.crt");
     resetCaCache();
     expect(() => sslFor(REMOTE)).toThrow(/SSL Configuration/);
     // A database on this machine has no certificate to check, so it is unaffected.
