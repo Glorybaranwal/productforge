@@ -61,7 +61,10 @@ export async function closeSprint(
   const present = new Set(inSprint.map((i) => i.storyCode));
   const strays = doneStoryCodes.filter((code) => !present.has(code));
   if (strays.length) {
-    throw new AppError("VALIDATION_ERROR", `Not in sprint ${sprint.number}: ${strays.join(", ")}`, {
+    // Name a few, not all: echoing every code back turned a long request into a long response.
+    const shown = strays.slice(0, 10).join(", ");
+    const more = strays.length > 10 ? ` and ${strays.length - 10} more` : "";
+    throw new AppError("VALIDATION_ERROR", `Not in sprint ${sprint.number}: ${shown}${more}`, {
       doneStoryCodes: `Only stories planned into sprint ${sprint.number} can be marked done`,
     });
   }
@@ -117,11 +120,25 @@ export async function closeSprint(
   );
   const kept = inSprint.filter((i) => done.has(i.storyCode));
 
-  await sprintRepository.replacePlan(ctx, projectId, sprints, [
-    ...untouched,
-    ...kept,
-    ...reordered,
-  ]);
+  // The guard travels with the write (PF-091): `closeSprint` computed all of the above from a
+  // snapshot, so two closes landing together would each discard the other's record -- one sprint
+  // closed, the other's finished stories carried away, and `completedPoints` matching neither.
+  const claimed = await sprintRepository.replacePlanOnClose(
+    ctx,
+    projectId,
+    {
+      sprintId,
+      expectClosed: rows.sprints.filter((s) => s.closedAt !== null).map((s) => s.number),
+    },
+    sprints,
+    [...untouched, ...kept, ...reordered],
+  );
+  if (!claimed) {
+    throw new AppError(
+      "CONFLICT",
+      `Sprint ${sprint.number} was closed while this was being worked out — reload the board`,
+    );
+  }
   await audit(ctx, projectId, "sprint.closed", {
     sprint: { from: null, to: sprint.number },
     completedPoints: { from: null, to: completedPoints },

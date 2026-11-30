@@ -51,6 +51,7 @@ export type Sprint = z.infer<typeof Sprint>;
 export const SprintClose = z.object({
   doneStoryCodes: z
     .array(z.string().regex(/^US-\d{3,}$/, "Unknown story"))
+    .max(500, "That is more stories than a sprint can hold")
     .default([])
     .transform((codes) => [...new Set(codes)]),
 });
@@ -69,7 +70,10 @@ export function velocityFor(
   sprintLengthDays: number,
 ): { points: number; measured: boolean; fromSprints: number } {
   const measured = measuredVelocity(sprints);
-  if (measured === null) {
+  // A window that finished nothing measures zero, and zero is not a capacity: offering it (or the
+  // 1 it used to be clamped to) would plan nothing into every sprint that followed. Until some
+  // closed sprint has delivered something, the starting rule is still the better guess (PF-091).
+  if (measured === null || measured < 1) {
     return {
       points: suggestedVelocity(teamSize, sprintLengthDays),
       measured: false,
@@ -169,7 +173,8 @@ export const VELOCITY_WINDOW = 3;
  *
  * Takes the sprints in any order and picks the highest-numbered closed ones, so a caller does not
  * have to sort first. A closed sprint that finished nothing counts as a zero: a bad sprint is
- * evidence about the team's pace too, and dropping it would flatter the average.
+ * evidence about the team's pace too, and dropping it would flatter the average. The result can
+ * therefore be zero, which `velocityFor` treats as no usable measurement rather than a capacity.
  */
 export function measuredVelocity(
   sprints: Pick<Sprint, "number" | "closedAt" | "completedPoints">[],
@@ -180,5 +185,5 @@ export function measuredVelocity(
     .slice(0, VELOCITY_WINDOW);
   if (!closed.length) return null;
   const total = closed.reduce((sum, s) => sum + (s.completedPoints ?? 0), 0);
-  return Math.max(1, Math.round(total / closed.length));
+  return Math.round(total / closed.length);
 }
