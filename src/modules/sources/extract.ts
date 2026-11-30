@@ -6,7 +6,7 @@
 import { AppError } from "@/src/lib/errors";
 
 import { MAX_PDF_PAGES, MAX_SOURCE_CHARS, MAX_UNPACKED_BYTES, MAX_UPLOAD_BYTES } from "./schema";
-import { zipEntries } from "./zip";
+import { unpackedBytesWithin, zipEntries } from "./zip";
 
 export type Extracted = { text: string; truncated: boolean; pages: number | null };
 
@@ -34,8 +34,15 @@ function sniff(name: string, bytes: Uint8Array): Kind {
     const entries = startsWith(bytes, "PK\x03\x04") ? zipEntries(bytes) : null;
     if (!entries?.some((e) => e.name === "word/document.xml"))
       throw bad("This file isn't a Word document (.docx)");
-    const unpacked = entries.reduce((n, e) => n + e.unpackedBytes, 0);
-    if (unpacked > MAX_UNPACKED_BYTES || entries.length > 1000)
+    // The declared total is checked first because it costs nothing and turns away an obvious bomb
+    // before anything is inflated. It is the uploader's word, though, so the real total is then
+    // measured under a hard cap (PF-088).
+    const declared = entries.reduce((n, e) => n + e.unpackedBytes, 0);
+    if (
+      declared > MAX_UNPACKED_BYTES ||
+      entries.length > 1000 ||
+      unpackedBytesWithin(bytes, entries, MAX_UNPACKED_BYTES) === null
+    )
       throw bad("This Word document unpacks to too much data to read safely");
   }
   return kind;

@@ -57,6 +57,10 @@ describe("GET /api/projects/:id/runs/live (PF-027)", () => {
     const idle = await Promise.race([pending, sleep(700).then(() => "idle" as const)]);
     expect(idle).toBe("idle");
     const started = discoveryRoute.POST(json("POST"), params(project.id));
+    // Deliberately not awaited here: it has to run while the stream below is read. Nothing awaits it
+    // until after the loop, so attach a handler now — otherwise a throw in the loop leaves this
+    // rejection unhandled and Node reports it over the real failure. `await started` still throws.
+    started.catch(() => {});
 
     const steps: Progress[] = [];
     let buffer = "";
@@ -71,7 +75,10 @@ describe("GET /api/projects/:id/runs/live (PF-027)", () => {
           expect(frame.startsWith("event: progress\ndata: ")).toBe(true);
           steps.push(JSON.parse(frame.split("data: ")[1]!) as Progress);
         }
-        buffer = buffer.slice(buffer.lastIndexOf("\n\n") + 2);
+        // Keep only what follows the last complete frame. Without the guard a buffer holding a
+        // partial frame has lastIndexOf === -1, and slice(1) eats its first byte.
+        const lastBreak = buffer.lastIndexOf("\n\n");
+        if (lastBreak >= 0) buffer = buffer.slice(lastBreak + 2);
       }
     } finally {
       abort.abort();

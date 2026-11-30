@@ -34,6 +34,7 @@ import { BRIEF } from "@/tests/helpers/discovery";
 import {
   createRlsDb,
   expectPgCode,
+  expectPrivilegeRefusal,
   expectRlsRefusal,
   PROJECT,
   type RlsHarness,
@@ -123,7 +124,9 @@ describe("PRDs in Postgres (PF-072)", () => {
     ).rejects.toMatchObject({ code: "CONFLICT" });
     expect((await rowOf(v1!.id)).content.summary).toBe(v1!.content.summary);
     const deleting = h.as(USERS.ana, (tx) => tx.delete(prds).where(eq(prds.id, v1!.id)));
-    await expectRlsRefusal(deleting);
+    // DELETE is not granted on this table at all (migration 0003), so the refusal is a missing
+    // privilege rather than a policy saying no.
+    await expectPrivilegeRefusal(deleting);
   });
 
   it("starts version 2 from the approved one, and allows only one open draft", async () => {

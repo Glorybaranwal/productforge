@@ -9,7 +9,25 @@ import type { ApiKeyRepository } from "./repository";
 import { ApiKeyScope, type ApiKey } from "./schema";
 
 /** Maps a row to the client-facing type. Picks fields one by one: the hash is never copied. */
-const toApiKey = (row: typeof apiKeys.$inferSelect): ApiKey => ({
+/**
+ * Every column except `secret_hash`. Naming them keeps the hash out of what the app ever holds, and
+ * migration 0012 revokes the member's SELECT on that one column so a future `select *` here fails
+ * loudly instead of quietly carrying it (PF-086). The verify path reads it through `adminDb()`.
+ */
+const PUBLIC_COLUMNS = {
+  id: apiKeys.id,
+  workspaceId: apiKeys.workspaceId,
+  userId: apiKeys.userId,
+  name: apiKeys.name,
+  prefix: apiKeys.prefix,
+  scope: apiKeys.scope,
+  createdAt: apiKeys.createdAt,
+  lastUsedAt: apiKeys.lastUsedAt,
+  expiresAt: apiKeys.expiresAt,
+  revokedAt: apiKeys.revokedAt,
+} as const;
+
+const toApiKey = (row: Omit<typeof apiKeys.$inferSelect, "secretHash">): ApiKey => ({
   id: row.id,
   workspaceId: row.workspaceId,
   userId: row.userId,
@@ -28,7 +46,7 @@ export const pgApiKeys: ApiKeyRepository = {
     inUserTx(scope, async (tx) => {
       if (!isUuid(userId)) return [];
       const rows = await tx
-        .select()
+        .select(PUBLIC_COLUMNS)
         .from(apiKeys)
         .where(and(eq(apiKeys.workspaceId, scope.workspace.id), eq(apiKeys.userId, userId)))
         .orderBy(desc(apiKeys.createdAt));
@@ -38,7 +56,7 @@ export const pgApiKeys: ApiKeyRepository = {
   listForWorkspace: (scope) =>
     inUserTx(scope, async (tx) => {
       const rows = await tx
-        .select()
+        .select(PUBLIC_COLUMNS)
         .from(apiKeys)
         .where(eq(apiKeys.workspaceId, scope.workspace.id))
         .orderBy(desc(apiKeys.createdAt));
@@ -63,7 +81,7 @@ export const pgApiKeys: ApiKeyRepository = {
             expiresAt: new Date(key.expiresAt),
             revokedAt: key.revokedAt ? new Date(key.revokedAt) : null,
           })
-          .returning();
+          .returning(PUBLIC_COLUMNS);
         return toApiKey(row!);
       });
     } catch (err) {
@@ -86,11 +104,11 @@ export const pgApiKeys: ApiKeyRepository = {
             isNull(apiKeys.revokedAt),
           ),
         )
-        .returning();
+        .returning(PUBLIC_COLUMNS);
       if (revoked) return toApiKey(revoked);
       // Nothing changed: already revoked (return it as it is), or not visible to this user.
       const [existing] = await tx
-        .select()
+        .select(PUBLIC_COLUMNS)
         .from(apiKeys)
         .where(and(eq(apiKeys.id, id), eq(apiKeys.workspaceId, scope.workspace.id)))
         .limit(1);

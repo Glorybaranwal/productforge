@@ -9,9 +9,11 @@ export const metadata: Metadata = { title: "API keys" };
 
 export default async function ApiKeysPage() {
   const ctx = await currentContext();
+  const { keys, members } = await listApiKeys(ctx);
   return (
     <ApiKeysPanel
-      initialKeys={await listApiKeys(ctx)}
+      initialKeys={keys}
+      initialMembers={members}
       currentUserId={ctx.session.userId}
       seesWorkspaceKeys={ctx.role === "owner" || ctx.role === "admin"}
     />

@@ -72,6 +72,14 @@ export const workspaceMembers = pgTable(
       .notNull()
       .references(() => authUsers.id, { onDelete: "cascade" }),
     role: memberRole("role").notNull(),
+    /**
+     * The member's display name, so a teammate's API key can show a name instead of a short id
+     * (PF-089). Denormalised on purpose: names live in `auth.users`, which `authenticated` cannot
+     * read, and the existing select policy already lets a member see their teammates' rows. Written
+     * from the verified session, by the same rule as `src/lib/session.ts`; nullable because a row
+     * written before PF-089 (or by a path with no session) has none, and the UI falls back.
+     */
+    name: varchar("name", { length: 80 }),
     createdAt: createdAt(),
   },
   (t) => [

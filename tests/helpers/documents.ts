@@ -1,4 +1,6 @@
 /** Small real PDF and .docx files built in memory, for upload tests (PF-023). */
+import { deflateRawSync } from "node:zlib";
+
 
 /** A one-page-per-entry PDF whose pages show `lines` as text. */
 export function makePdf(pages: string[]): Uint8Array {
@@ -37,10 +39,15 @@ function crc32(bytes: Uint8Array): number {
   return ~crc >>> 0;
 }
 
-/** An uncompressed zip; `claim` overrides the unpacked size written for an entry (zip-bomb tests). */
+/**
+ * A zip built by hand. `claim` overrides the unpacked size written into the directory, and `deflate`
+ * names the entries to store compressed — together they build the bomb PF-088 is about: a header
+ * that declares far less than the entry really inflates to.
+ */
 export function makeZip(
   files: Record<string, string>,
   claim: Record<string, number> = {},
+  deflate: string[] = [],
 ): Uint8Array {
   const enc = new TextEncoder();
   const local: number[] = [];
@@ -48,30 +55,34 @@ export function makeZip(
   const u16 = (n: number) => [n & 0xff, (n >> 8) & 0xff];
   const u32 = (n: number) => [n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, (n >>> 24) & 0xff];
   for (const [name, text] of Object.entries(files)) {
-    const data = enc.encode(text);
+    const raw = enc.encode(text);
+    const compressed = deflate.includes(name) ? new Uint8Array(deflateRawSync(raw)) : raw;
+    const method = deflate.includes(name) ? 8 : 0;
     const nameBytes = enc.encode(name);
-    const crc = crc32(data);
+    const crc = crc32(raw);
     const offset = local.length;
-    const size = claim[name] ?? data.length;
-    local.push(...u32(0x04034b50), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0));
+    const declared = claim[name] ?? raw.length;
+    // local header: sig, version, flags, method, time, date, crc, sizes, name and extra lengths
+    local.push(...u32(0x04034b50), ...u16(20), ...u16(0), ...u16(method), ...u16(0), ...u16(0));
     local.push(
       ...u32(crc),
-      ...u32(data.length),
-      ...u32(data.length),
+      ...u32(compressed.length),
+      ...u32(declared),
       ...u16(nameBytes.length),
       ...u16(0),
     );
-    local.push(...nameBytes, ...data);
+    local.push(...nameBytes, ...compressed);
+    // central directory: the same, plus the offset of the local header
     central.push(
       ...u32(0x02014b50),
       ...u16(20),
       ...u16(20),
       ...u16(0),
-      ...u16(0),
+      ...u16(method),
       ...u16(0),
       ...u16(0),
     );
-    central.push(...u32(crc), ...u32(data.length), ...u32(size), ...u16(nameBytes.length));
+    central.push(...u32(crc), ...u32(compressed.length), ...u32(declared), ...u16(nameBytes.length));
     central.push(
       ...u16(0),
       ...u16(0),
@@ -89,7 +100,11 @@ export function makeZip(
 }
 
 /** A minimal Word document with one paragraph per line. */
-export function makeDocx(paragraphs: string[], claim: Record<string, number> = {}): Uint8Array {
+export function makeDocx(
+  paragraphs: string[],
+  claim: Record<string, number> = {},
+  deflate: string[] = [],
+): Uint8Array {
   const body = paragraphs.map((p) => `<w:p><w:r><w:t>${p}</w:t></w:r></w:p>`).join("");
   return makeZip(
     {
@@ -100,5 +115,6 @@ export function makeDocx(paragraphs: string[], claim: Record<string, number> = {
       "word/document.xml": `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`,
     },
     claim,
+    deflate,
   );
 }

@@ -59,17 +59,19 @@ export async function audit(
 /** Epics are approved when every live story in them is approved (they're groupings, not versioned). */
 export async function refreshEpics(ctx: WorkspaceContext, projectId: string): Promise<void> {
   const b = await loadBacklog(ctx, projectId);
-  for (const epic of b.rows.epics) {
+  const changes = b.rows.epics.flatMap((epic) => {
     const live = b.current.filter((s) => s.epicId === epic.id && s.status !== "REJECTED");
     const status = live.length && live.every((s) => s.status === "APPROVED") ? "APPROVED" : "DRAFT";
-    if (epic.status !== status) {
-      // An epic reading APPROVED is an approval (CLAUDE.md §7.7): only a person's action may cause it.
-      // `rejectStory` checks this before it writes anything; this is the backstop for every other caller.
-      if (status === "APPROVED") refuseApiKeyApproval(ctx);
-      await backlogRepository.updateEpic(ctx, epic.id, {
-        status,
-        updatedAt: nowIso(),
-      });
-    }
-  }
+    return epic.status === status ? [] : [{ id: epic.id, status } as const];
+  });
+  // An epic reading APPROVED is an approval (CLAUDE.md §7.7): only a person's action may cause it.
+  // `rejectStory` checks this before it writes anything; this is the backstop for every other
+  // caller. Decided for the whole sweep before the first write, so a refusal cannot leave some
+  // epics moved and the rest behind (PF-086).
+  if (changes.some((c) => c.status === "APPROVED")) refuseApiKeyApproval(ctx);
+  for (const change of changes)
+    await backlogRepository.updateEpic(ctx, change.id, {
+      status: change.status,
+      updatedAt: nowIso(),
+    });
 }

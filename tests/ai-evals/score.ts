@@ -128,7 +128,9 @@ export function applyJudgeVerdicts(
   const items = score.items.map((item): ItemMatch => {
     if (item.kind !== kind || item.tier !== null) return item;
     const v = verdicts.find((x) => x.phrase === item.phrase);
-    if (!v?.match || v.outputItemId === null) return item;
+    // Keep why it stayed unmatched: "judge output invalid" reads very differently from the judge
+    // genuinely saying no, and the report prints it (PF-081).
+    if (!v?.match || v.outputItemId === null) return v ? { ...item, reason: v.reason } : item;
     return { ...item, tier: 2, outputItemId: v.outputItemId, reason: v.reason };
   });
   return withCounts({ ...score, items });

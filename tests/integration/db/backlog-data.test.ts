@@ -32,6 +32,7 @@ import { BRIEF } from "@/tests/helpers/discovery";
 import {
   createRlsDb,
   expectPgCode,
+  expectPrivilegeRefusal,
   expectRlsRefusal,
   PROJECT,
   type RlsHarness,
@@ -150,7 +151,8 @@ describe("backlog in Postgres (PF-073)", () => {
       .from(acceptanceCriteria)
       .where(eq(acceptanceCriteria.storyId, story.id));
     expect(kept.length).toBe(story.criteria.length);
-    await expectRlsRefusal(
+    // DELETE is revoked on stories (migration 0007), so this is a privilege, not a policy.
+    await expectPrivilegeRefusal(
       h.as(USERS.ana, (tx) => tx.delete(stories).where(eq(stories.id, story.id))),
     );
   });

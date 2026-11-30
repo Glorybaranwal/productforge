@@ -14,6 +14,11 @@ export const storeWorkspaces: WorkspaceRepository = {
     return state.workspaceMembers.filter((m) => m.userId === userId);
   },
 
+  async membersOf(_scope, workspaceId) {
+    const state = await readState();
+    return state.workspaceMembers.filter((m) => m.workspaceId === workspaceId);
+  },
+
   // One transaction, so two first requests can't create two workspaces.
   async ensureDefault(_scope, userId, make) {
     return transact((state) => {

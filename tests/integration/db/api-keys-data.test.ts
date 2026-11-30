@@ -18,6 +18,7 @@ import type { ApiKey, NewApiKey } from "@/src/modules/api-keys/schema";
 import {
   createRlsDb,
   expectPgCode,
+  expectPrivilegeRefusal,
   expectRlsRefusal,
   type RlsHarness,
   USERS,
@@ -213,7 +214,10 @@ describe("deleting, updating and revoking", () => {
     const key = keyFor(USERS.dev, WS.ana);
     await seedKey(key);
     for (const user of [USERS.dev, USERS.ana, USERS.adi])
-      await expectRlsRefusal(h.as(user, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, key.id))));
+      // DELETE is revoked on api_keys (migration 0010): a privilege, not a policy.
+      await expectPrivilegeRefusal(
+        h.as(user, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, key.id))),
+      );
     expect(await rowOf(key.id)).toBeDefined();
   });
 
@@ -263,7 +267,9 @@ describe("deleting, updating and revoking", () => {
       { expiresAt: new Date(Date.now() + 3650 * 864e5) },
       { userId: USERS.pam },
     ])
-      await expectRlsRefusal(
+      // Table UPDATE is revoked; only (revoked_at, last_used_at) are granted, so touching any
+      // other column is a missing column privilege rather than a policy refusing.
+      await expectPrivilegeRefusal(
         h.as(USERS.dev, (tx) => tx.update(apiKeys).set(patch).where(eq(apiKeys.id, key.id))),
       );
     expect(await rowOf(key.id)).toMatchObject({ scope: "read", secretHash: key.secretHash });
@@ -273,7 +279,15 @@ describe("deleting, updating and revoking", () => {
     const key = keyFor(USERS.dev, WS.ana, { revokedAt: "2026-11-01T00:00:00.000Z" });
     await seedKey(key);
     const revived = await h.as(USERS.ana, (tx) =>
-      tx.update(apiKeys).set({ revokedAt: null }).where(eq(apiKeys.id, key.id)).returning(),
+      // `returning()` with no argument asks for every column, `secret_hash` included, which a
+      // member may not read since 0012 narrowed the grant (PF-086) -- the statement is then
+      // refused for the wrong reason and says nothing about the policy. Ask for the id alone,
+      // as the repository's own PUBLIC_COLUMNS do.
+      tx
+        .update(apiKeys)
+        .set({ revokedAt: null })
+        .where(eq(apiKeys.id, key.id))
+        .returning({ id: apiKeys.id }),
     );
     expect(revived).toEqual([]); // the policy hides a revoked row from UPDATE
     expect((await rowOf(key.id))?.revokedAt?.toISOString()).toBe("2026-11-01T00:00:00.000Z");

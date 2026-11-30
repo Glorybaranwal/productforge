@@ -85,6 +85,20 @@
       "when": 1795178800000,
       "tag": "0011_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795180000000,
+      "tag": "0012_api_key_hash_column_grant",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795181000000,
+      "tag": "0013_member_name",
+      "breakpoints": true
     }
   ]
 }

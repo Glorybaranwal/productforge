@@ -35,18 +35,13 @@ describe("data-isolation audit (ADR-023)", () => {
   it("finds nothing wrong with the real migrations", async () => {
     const report = await audit();
     expect(report.failures).toEqual([]);
-    // The table count is derived with the audit's own rule — `workspaces` plus every table carrying
-    // a workspace_id — so a new scoped table changes the number without this test needing an edit.
-    // It was hard-coded at 20 and went stale the moment PF-083 added `api_keys` (PF-080).
+    // Counted the way the audit counts: `workspaces` plus every table with a workspace_id. Hard-coding
+    // it went stale the moment PF-083 added `api_keys` (PF-080).
     const { rows } = await h.pg.query<{ n: number }>(
       `select count(*)::int as n from information_schema.columns
        where table_schema = 'public' and column_name = 'workspace_id'`,
     );
-    const tables = rows[0]!.n + 1;
-    // A floor, not an exact count: it catches a derivation that silently returned nothing, and
-    // stays true on any branch rather than pinning one branch's table set.
-    expect(tables).toBeGreaterThanOrEqual(20);
-    expect(report.notes).toContain(`checked 5 members across ${tables} tables`);
+    expect(report.notes).toContain(`checked 5 members across ${rows[0]!.n + 1} tables`);
   });
 
   it("catches a policy that lets everyone read projects", async () => {

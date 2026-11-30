@@ -41,6 +41,9 @@ function refuseKeyManagementViaKey(ctx: WorkspaceContext): void {
  * raw 23514, which the error layer would show as an opaque 500, so the same window is checked here
  * and reported as a VALIDATION_ERROR naming the field.
  */
+/** How far a client's clock may run ahead before its expiry is treated as too long, not skewed. */
+const CLOCK_SKEW_MS = 5 * 60_000;
+
 function resolveExpiry(requested: string | undefined, createdAt: Date): string {
   if (requested === undefined)
     return new Date(createdAt.getTime() + DEFAULT_EXPIRY_DAYS * DAY_MS).toISOString();
@@ -49,11 +52,15 @@ function resolveExpiry(requested: string | undefined, createdAt: Date): string {
   const invalid = (message: string) =>
     new AppError("VALIDATION_ERROR", message, [{ path: "expiresAt", message }]);
   if (at.getTime() <= createdAt.getTime()) throw invalid("The expiry must be in the future");
-  if (at.getTime() > latest.getTime())
+  // The browser works this date out from its own clock, so one running a little fast would be
+  // refused for choosing the documented maximum, through no fault of the person using it. Past the
+  // tolerance the request really is too long and is still refused; inside it, the server's clock is
+  // the one that counts, so the date is brought back to the latest the table allows (PF-086).
+  if (at.getTime() > latest.getTime() + CLOCK_SKEW_MS)
     throw invalid(
       `A key can last at most ${MAX_EXPIRY_DAYS} days; the latest expiry is ${latest.toISOString()}`,
     );
-  return at.toISOString();
+  return at.getTime() > latest.getTime() ? latest.toISOString() : at.toISOString();
 }
 
 /**
@@ -112,10 +119,39 @@ export async function createApiKey(
 }
 
 /** The caller's own keys; owners and admins also see everyone else's in the workspace. */
-export async function listApiKeys(ctx: WorkspaceContext): Promise<ApiKey[]> {
+/**
+ * The keys a caller may see, plus the display names of the members they belong to (PF-089). The
+ * names are a separate map rather than a field on `ApiKey`: a key row does not own its member's
+ * name, and `insert`/`revoke` return through `.returning()`, which cannot join.
+ */
+export type ApiKeyList = { keys: ApiKey[]; members: Record<string, string> };
+
+/** The keys the caller may see, with no name lookup: for callers that only need the rows. */
+async function visibleKeys(ctx: WorkspaceContext): Promise<ApiKey[]> {
   return ctx.role === "owner" || ctx.role === "admin"
     ? apiKeyRepository.listForWorkspace(ctx)
     : apiKeyRepository.listForUser(ctx, ctx.session.userId);
+}
+
+export async function listApiKeys(ctx: WorkspaceContext): Promise<ApiKeyList> {
+  const seesWorkspaceKeys = ctx.role === "owner" || ctx.role === "admin";
+  const keys = await visibleKeys(ctx);
+  // A member sees only their own keys, so there is no one else to name: skip the second query.
+  if (!seesWorkspaceKeys) return { keys, members: {} };
+  // Only the members whose keys are on the list, so this never answers with a directory of the
+  // whole workspace (PF-089).
+  const listed = new Set(keys.map((key) => key.userId));
+  // The repository, not the workspaces service: that service imports `contextForApiKey` from this
+  // one, so importing back from it would make the two circular.
+  const members = await workspaceRepository.membersOf(ctx, ctx.workspace.id);
+  return {
+    keys,
+    members: Object.fromEntries(
+      members.flatMap((member) =>
+        member.name && listed.has(member.userId) ? [[member.userId, member.name]] : [],
+      ),
+    ),
+  };
 }
 
 /**
@@ -129,7 +165,7 @@ export async function revokeApiKey(ctx: WorkspaceContext, id: string): Promise<A
   return unitOfWork(ctx, async (ctx) => {
     // Already revoked: hand it back untouched, no write and no second audit entry. A key the caller
     // can't see isn't found here, so it falls through to `revoke`, which answers NOT_FOUND.
-    const existing = (await listApiKeys(ctx)).find((k) => k.id === id);
+    const existing = (await visibleKeys(ctx)).find((k) => k.id === id);
     if (existing?.revokedAt) return existing;
     const key = await apiKeyRepository.revoke(ctx, id, at);
     // Two revokes racing: the loser gets the winner's row back, which carries the winner's timestamp.

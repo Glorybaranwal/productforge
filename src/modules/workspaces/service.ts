@@ -31,6 +31,9 @@ export async function ensureWorkspace(session: Session): Promise<WorkspaceContex
             workspaceId: workspace.id,
             userId: session.userId,
             role: "owner" as const,
+            // From the verified session, so the name a teammate sees is the one the member signed
+            // in with (PF-089). `displayName` in src/lib/session.ts is the only rule for it.
+            name: session.name,
             createdAt,
           },
         };

@@ -10,13 +10,21 @@ import { ApiKeySecret } from "./api-key-secret";
 
 type Props = {
   initialKeys: ApiKey[];
+  /** Listed keys' user ids to display names (PF-089); a member with none falls back to a short id. */
+  initialMembers: Record<string, string>;
   currentUserId: string;
   /** Owners and admins: the list holds every member's keys, not just the caller's. */
   seesWorkspaceKeys: boolean;
 };
 
-export function ApiKeysPanel({ initialKeys, currentUserId, seesWorkspaceKeys }: Props) {
+export function ApiKeysPanel({
+  initialKeys,
+  initialMembers,
+  currentUserId,
+  seesWorkspaceKeys,
+}: Props) {
   const [keys, setKeys] = useState(initialKeys);
+  const [members, setMembers] = useState(initialMembers);
   // The plaintext lives here and nowhere else: component state, never storage, a cookie or the URL.
   // The list is refetched into `keys`, which never carries it, so a refetch can't bring it back.
   const [issued, setIssued] = useState<{ name: string; plaintext: string } | null>(null);
@@ -26,7 +34,12 @@ export function ApiKeysPanel({ initialKeys, currentUserId, seesWorkspaceKeys }: 
   async function reload() {
     try {
       const res = await fetch("/api/workspace/api-keys", { cache: "no-store" });
-      if (res.ok) setKeys(((await res.json()) as { keys: ApiKey[] }).keys);
+      if (res.ok) {
+        // Both together: a list refreshed without its names would fall back to short ids.
+        const body = (await res.json()) as { keys: ApiKey[]; members: Record<string, string> };
+        setKeys(body.keys);
+        setMembers(body.members ?? {});
+      }
     } catch {
       /* keep showing the list we have */
     }
@@ -103,6 +116,7 @@ export function ApiKeysPanel({ initialKeys, currentUserId, seesWorkspaceKeys }: 
             {seesWorkspaceKeys ? "Keys in this workspace" : "Your keys"}
           </h2>
           <ApiKeyList
+            members={members}
             keys={keys}
             currentUserId={currentUserId}
             revokingId={revokingId}

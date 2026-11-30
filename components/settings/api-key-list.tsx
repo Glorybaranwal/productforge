@@ -11,17 +11,23 @@ import { apiKeyStatus } from "./api-key-status";
 
 type Props = {
   keys: ApiKey[];
+  /** Display names by user id (PF-089); a member missing from it shows a short id. */
+  members: Record<string, string>;
   currentUserId: string;
   revokingId: string | null;
   onRevoke: (key: ApiKey) => void;
 };
 
-/** There is no member directory to resolve a name from, so another member's key shows a short id. */
-export function ownerLabel(key: ApiKey, currentUserId: string): string {
-  return key.userId === currentUserId ? "Yours" : `Member ${key.userId.slice(0, 8)}`;
+/**
+ * The member's name where one is recorded, and a short id otherwise (PF-089): a member who left, or
+ * whose row predates the name column, has none. Both callers are already inside `!mine`, so the old
+ * "Yours" branch could never be reached - and would have read "Yours's key" if it had been (PF-086).
+ */
+export function ownerLabel(key: Pick<ApiKey, "userId">, members: Record<string, string>): string {
+  return members[key.userId] ?? `Member ${key.userId.slice(0, 8)}`;
 }
 
-export function ApiKeyList({ keys, currentUserId, revokingId, onRevoke }: Props) {
+export function ApiKeyList({ keys, members, currentUserId, revokingId, onRevoke }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
   return (
     <ul className="divide-y rounded-xl border bg-card">
@@ -47,7 +53,7 @@ export function ApiKeyList({ keys, currentUserId, revokingId, onRevoke }: Props)
               )}
               {!mine && (
                 <Badge className="border-transparent bg-sky-100 text-sky-900">
-                  Another member&apos;s key — {ownerLabel(key, currentUserId)}
+                  Another member&apos;s key — {ownerLabel(key, members)}
                 </Badge>
               )}
               {status === "active" && confirming !== key.id && (
@@ -79,7 +85,7 @@ export function ApiKeyList({ keys, currentUserId, revokingId, onRevoke }: Props)
               >
                 <p>
                   Revoke <b>{key.name}</b>
-                  {mine ? "" : ` (${ownerLabel(key, currentUserId)}'s key)`}? It stops working{" "}
+                  {mine ? "" : ` (${ownerLabel(key, members)}'s key)`}? It stops working{" "}
                   <b>immediately</b>, and a revoked key can never be turned back on.
                 </p>
                 <div className="flex gap-2">

@@ -17,7 +17,7 @@ import { DiscoveryOutput } from "@/src/modules/requirements/schema";
 
 import { EvalFixture } from "./fixture-schema";
 import { judgeMisses } from "./judge";
-import type { StoppedAt, Tier2Status } from "./report";
+import { tier2Status as statusOfTier2, type StoppedAt } from "./report";
 import {
   applyJudgeVerdicts,
   discoveryCandidates,
@@ -113,7 +113,7 @@ describe(`discovery eval${QUICK ? " (quick)" : ""}`, () => {
     const { llm } = capped;
     const system = await loadPrompt(discoveryStage.promptFile);
     // ADR-010: Tier 2 never runs in quick runs, and the demo engine has no judge.
-    const tier2Status: Tier2Status = QUICK ? "quick" : llm.provider === "demo" ? "demo" : "ran";
+    const tier2Status = statusOfTier2(QUICK, llm.provider);
     const judgeSystem = tier2Status === "ran" ? readFileSync(JUDGE_PROMPT, "utf8") : null;
     const fixtures = loadFixtures();
     const scores: FixtureScore[] = [];

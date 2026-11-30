@@ -42,10 +42,10 @@ describe("table privileges (ADR-023)", () => {
       acceptance_criteria: write,
       // The run log is never deleted; idempotency records are never changed (ADR-027).
       agent_runs: ["INSERT", "SELECT", "UPDATE"],
-      // A key is created and listed by its owner. Revoking one goes through a column grant on
-      // (revoked_at, last_used_at), which is not a table-level privilege and so does not show here;
-      // the key row itself is never deleted or otherwise updated (ADR-036).
-      api_keys: ["INSERT", "SELECT"],
+      // Only INSERT is table-level. Reading is a column grant over every column but `secret_hash`,
+      // and revoking is a column grant on (revoked_at, last_used_at); neither shows here. The key
+      // row itself is never deleted (ADR-036, PF-086).
+      api_keys: ["INSERT"],
       audit_logs: ["INSERT", "SELECT"],
       clarifying_questions: write,
       discoveries: write,
@@ -70,6 +70,19 @@ describe("table privileges (ADR-023)", () => {
       // No rate_limit_hits: it is written only through adminDb(), so every privilege is revoked from
       // `authenticated` and `anon` and the table must not appear here at all (ADR-037).
     });
+  });
+
+  it("keeps a key's secret hash out of a member's reach (PF-086)", async () => {
+    const { rows } = await h.pg.query<{ column_name: string }>(
+      `select column_name from information_schema.column_privileges
+       where table_schema = 'public' and table_name = 'api_keys'
+         and grantee = 'authenticated' and privilege_type = 'SELECT' order by 1`,
+    );
+    const readable = rows.map((r) => r.column_name);
+    // RLS picks rows, not columns. Without the column grant a `select *` carries the hash out.
+    expect(readable).not.toContain("secret_hash");
+    expect(readable).toContain("prefix");
+    expect(readable).toContain("revoked_at");
   });
 
   it("stops any signed-in user, member or not, from emptying a table", async () => {

@@ -100,7 +100,14 @@ async function run<T>(scope: Scope, fn: (tx: Tx) => Promise<T>): Promise<T> {
       return await runAsUser(dbSession(scope.session), fn);
     }
   } catch (err) {
-    if (isRlsDenial(err)) throw new AppError("FORBIDDEN", "You don't have access to do that");
+    if (isRlsDenial(err)) {
+      const denied = new AppError("FORBIDDEN", "You don't have access to do that");
+      // Keep the driver's error: a missing GRANT is 42501 too, and without this a column nobody
+      // granted is indistinguishable from a policy refusing. `cause` is not part of the API error
+      // shape ({ code, message, details }), so it never reaches a client (PF-086).
+      denied.cause = err;
+      throw denied;
+    }
     throw err;
   } finally {
     const ms = Math.round(performance.now() - started);

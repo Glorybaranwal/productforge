@@ -71,7 +71,7 @@ Common columns on generated entities: `id uuid`, `workspace_id`, `project_id`, `
 | Table | Key columns |
 | --- | --- |
 | workspaces | name, owner_id |
-| workspace_members | workspace_id, user_id, role (owner/admin/pm/developer/qa) |
+| workspace_members | workspace_id, user_id, role (owner/admin/pm/developer/qa), name (display name, nullable — PF-089) |
 | projects | workspace_id, name, domain, audience, team_size, sprint_length_days |
 | source_documents | project_id, storage_path, mime, size, extracted_text |
 | requirements | code (FR-01), version, text, type (functional/non_functional), source_document_id |
@@ -154,7 +154,7 @@ Errors: `{ error: { code, message, details? } }`.
 - A key acts as the member who created it, so it runs through the same `actAs(user_id)` path and every RLS policy, role check and audit entry applies unchanged. Removing the member kills the key.
 - Enforcement is by HTTP method: `proxy.ts` stamps the request surface (`page` / `api-read` / `api-write`) into `x-pf-surface`; a `read` key is refused on `api-write`. The effective role is also the lower of the key's scope and the member's role, read per request. Detail in the ADR-036 follow-up.
 - No key can approve or confirm anything (CLAUDE.md §7.7): those routes return 403 whatever the owner's role. A key also can't create or revoke keys.
-- Keys expire (default 90 days, at most 366) and are revoked, never deleted. Create, revoke and a key's first use write `api_key.created` / `api_key.revoked` / `api_key.first_used` audit entries, never the secret. A key that fails before its secret matches gets one uniform 401; a revoked, expired or orphaned key says which. Managed at `/dashboard/settings/api-keys`; members see their own keys, owners and admins see the workspace's.
+- Keys expire (default 90 days, at most 366) and are revoked, never deleted. Create, revoke and a key's first use write `api_key.created` / `api_key.revoked` / `api_key.first_used` audit entries, never the secret. A key that fails before its secret matches gets one uniform 401; a revoked, expired or orphaned key says which. Managed at `/dashboard/settings/api-keys`; members see their own keys, owners and admins see the workspace's. `GET /api/workspace/api-keys` answers `{ keys, members }`, where `members` maps the listed keys' user ids to display names (PF-089) and holds nobody else; a member with no name recorded shows a short id.
 
 ## Testing
 

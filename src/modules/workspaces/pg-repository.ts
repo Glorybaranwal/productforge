@@ -17,6 +17,7 @@ const toMember = (row: typeof workspaceMembers.$inferSelect): WorkspaceMember =>
   workspaceId: row.workspaceId,
   userId: row.userId,
   role: row.role,
+  name: row.name,
   createdAt: row.createdAt.toISOString(),
 });
 
@@ -35,6 +36,19 @@ export const pgWorkspaces: WorkspaceRepository = {
         .select()
         .from(workspaceMembers)
         .where(eq(workspaceMembers.userId, userId))
+        .orderBy(asc(workspaceMembers.createdAt));
+      return rows.map(toMember);
+    }),
+
+  membersOf: (scope, workspaceId) =>
+    inUserTx(scope, async (tx) => {
+      if (!isUuid(workspaceId)) return [];
+      // RLS does the scoping: the select policy shows a member their own row and their teammates',
+      // and nothing from a workspace they are not in.
+      const rows = await tx
+        .select()
+        .from(workspaceMembers)
+        .where(eq(workspaceMembers.workspaceId, workspaceId))
         .orderBy(asc(workspaceMembers.createdAt));
       return rows.map(toMember);
     }),
@@ -79,6 +93,7 @@ export const pgWorkspaces: WorkspaceRepository = {
         workspaceId: fresh.member.workspaceId,
         userId: fresh.member.userId,
         role: fresh.member.role,
+        name: fresh.member.name ?? null,
         createdAt: new Date(fresh.member.createdAt),
       });
       return { ...fresh, created: true };

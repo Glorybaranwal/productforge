@@ -5,10 +5,13 @@ import { currentContext } from "@/src/modules/workspaces/service";
 /** Never cache a response that lists keys, least of all the one that carries a plaintext key. */
 const NO_STORE = { "Cache-Control": "no-store" };
 
-/** GET /api/workspace/api-keys — your keys; owners and admins also see the workspace's. Never the secret. */
+/**
+ * GET /api/workspace/api-keys — your keys; owners and admins also see the workspace's. Never the
+ * secret. `members` maps the listed keys' user ids to display names (PF-089), and holds only those.
+ */
 export const GET = withErrors(async () => {
   const ctx = await currentContext();
-  return Response.json({ keys: await listApiKeys(ctx) }, { headers: NO_STORE });
+  return Response.json(await listApiKeys(ctx), { headers: NO_STORE });
 });
 
 /**

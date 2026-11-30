@@ -548,6 +548,22 @@ check the server's certificate; checking it against Supabase's CA is PF-067. `db
 migrator (`scripts/db-migrate.mjs`, same bookkeeping table) because `drizzle-kit migrate` exited without printing the
 database's error.
 
+**Certificate verification, round 3 (PF-067, 2026-11-29):**
+- `require` encrypts but checks nothing: it stops a passive listener, not a machine that answers in the database's
+  place. Connections now use what Postgres calls `verify-full` — the certificate is checked against a CA and the
+  hostname has to match (`src/db/ssl.mjs`, `drizzle.config.ts`).
+- Supabase signs database certificates with **its own CA**, not a publicly trusted one, so the system trust store
+  cannot check them. The CA has to be supplied: `certs/supabase-prod-ca.crt` (downloaded from the project's
+  Settings → Database → SSL Configuration), or `DATABASE_CA_CERT_FILE`, or `DATABASE_CA_CERT` for a deploy host
+  that only takes single-line env vars. The file is git-ignored so a stale copy can't be mistaken for the live one.
+- **Fails closed:** with no CA, a remote connection throws and names where to get the certificate, rather than
+  falling back to an unverified one. A database on this machine is unaffected (it has no certificate to check).
+  `drizzle.config.ts` is the one exception: it returns no SSL option instead of throwing, because `pnpm db:generate`
+  reads the schema and never connects, and a drizzle-kit command that does connect then fails on its own — Supabase
+  refuses a plain connection, so that path is never an unverified one either.
+- Rejected: `NODE_EXTRA_CA_CERTS`. It widens trust for the whole process, including every outbound HTTPS call, to
+  verify one connection.
+
 ### ADR-024 — Hosting region: Mumbai (PF-018)
 **Status:** ACCEPTED · 2026-11-19 · decided by the user ("move it to Mumbai"), on Claude's recommendation
 **Decision:**
@@ -986,3 +1002,58 @@ A uuid is not credential-shaped, so PF-076's masking passed it through. Hence `s
 `src/lib/logger.ts`, which unwraps to the driver's own cause, wired into `redact()` so that passing an
 error object is safe even for a caller who does not know to use it. The same shape existed in three other
 places, including the catch-all in `errors.ts` that every unexpected failure reaches.
+
+### ADR-038 — Zip bombs: measure the inflation, don't negotiate with the header (PF-088)
+
+**Context.** The .docx guard summed the uncompressed sizes written in the zip's central directory and
+refused anything over `MAX_UNPACKED_BYTES`. Those sizes are the uploader's word. A deflate entry that
+declares 10 bytes and expands to gigabytes passes the sum untouched, and mammoth then inflates it.
+Verified before fixing: an entry declaring 10 bytes, compressed to 211, inflating to 200 000 was
+accepted by the old check.
+
+**Rejected — arithmetic on the header.** Reading the compressed size too and summing
+`max(declared, compressed)`, or refusing an implausible declared/compressed ratio, both only catch a
+header that declares *less than its own compressed bytes*. An attacker just declares a believable
+number under the cap — 49 MB compressed to 10 MB, inflating to 10 GB — and walks through either check.
+Cheap, partial, and it would have read as protection while providing none.
+
+**Decision.** `unpackedBytesWithin()` inflates each entry with `maxOutputLength` set to what is left of
+the cap, so the decompressor itself refuses to allocate past it, and returns null on the first entry
+that goes over, on a compression method a .docx never uses, or on a local header that does not line up.
+The declared sum is kept in front of it as a free early exit for an obviously oversized claim.
+
+**Cost.** A .docx is now inflated twice: once to measure, once by mammoth. Bounded by
+`MAX_UPLOAD_BYTES` (10 MB in, 50 MB out), so the ceiling is small and the common case is a few
+milliseconds. Paying it on every upload is the point — the cheap version is the one that does not work.
+
+### ADR-039 — A member's display name lives on their membership row (PF-089)
+**Status:** ACCEPTED · 2026-11-29 · decided by Claude while closing PF-089
+**Context:** An owner or admin saw a teammate's API key as `Member 1a2b3c4d`, because nothing could turn a user id
+into a name. Names live in Supabase's `auth.users`, which the `authenticated` role cannot read, so there was no
+directory for `ownerLabel` to ask.
+**Options considered:**
+- *A column on `api_keys`.* Rejected: PF-086 had just narrowed that table's SELECT grant to a named column list, so
+  this would reopen it (and the test that pins it) for a field that is not a property of a key.
+- *Resolve names at read time from `auth.users` through `adminDb()`.* Rejected: that connection bypasses RLS, and
+  this is a read path on a settings page. The scoping would be correct only as long as every future caller kept it
+  correct by hand.
+- *Let a member write their own name to their membership row.* Rejected, and worth recording why: it needs an
+  `isMe` UPDATE policy, which RLS ORs with the existing `managesMember` one. RLS cannot restrict *columns*, and
+  `authenticated` holds table-level UPDATE, so that policy would also let a member rewrite their own `role`. A
+  privilege escalation in exchange for a badge.
+- *A `profiles` table mirroring `auth.users` by trigger.* The orthodox Supabase answer, and far more machinery than
+  one label needs.
+**Decision:** a nullable `name` column on `workspace_members`, written from the verified session when a member is
+added, plus a one-time backfill from `auth.users` in migration 0013 (a migration runs privileged; the app never
+reads that schema). The existing select policy already lets a member see their teammates' rows, so the name arrives
+under the policy that already governs the membership — no new policy, no new endpoint, no RLS-bypassing read, and
+the column inherits the table-level grants so PF-086's column list is untouched.
+**The name rides with the keys payload**, as `{ keys, members }`, rather than as a field on `ApiKey`: a key row does
+not own its member's name, and `insert`/`revoke` return through `.returning()`, which cannot join. `members` carries
+only the ids actually on the list, so the response is never a directory of the workspace, and a caller who sees only
+their own keys skips the lookup entirely.
+**Consequences:** the name is a copy, so it can go stale if a member renames — the same trade `audit_logs.actorName`
+already makes deliberately, and for the same reason. `displayName` in `src/lib/session.ts` stays the single rule for
+deriving it; the migration's SQL repeats that rule once, for the backfill only. A member with no name recorded —
+one who has left, or whom RLS hides from the viewer — falls back to the short id.
+

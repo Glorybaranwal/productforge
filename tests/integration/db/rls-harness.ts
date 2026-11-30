@@ -19,7 +19,10 @@ const SUPABASE = `
   create role authenticated nologin;
   create role service_role nologin bypassrls;
   create schema auth;
-  create table auth.users (id uuid primary key, email text);
+  -- raw_user_meta_data is where Supabase keeps the name a user signed in with: src/lib/session.ts
+  -- reads it from the JWT, and scripts/db-seed.ts and migration 0013 read it from here. No
+  -- backticks in this string: it is a template literal, and one would end it.
+  create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
   create function auth.uid() returns uuid language sql stable as $$
     select coalesce(
       nullif(current_setting('request.jwt.claim.sub', true), ''),
@@ -144,13 +147,53 @@ async function rejection(work: Promise<unknown>): Promise<unknown> {
  * Asserts `work` was refused by row-level security (Postgres 42501, "violates row-level security
  * policy", or the FORBIDDEN the repositories map it to), not by some other error such as a missing column, a NOT NULL or a foreign-key violation.
  */
+const refusal = (work: Promise<unknown>) =>
+  rejection(work).then((err) => {
+    const e = err as Error & { cause?: Error; code?: string };
+    return { e, detail: `${e.message} ${e.cause?.message ?? ""}` };
+  });
+
+/**
+ * Postgres refused because a POLICY said no.
+ *
+ * A missing GRANT raises 42501 as well, and Postgres words it "permission denied", so without this
+ * split a column or table nobody granted looks exactly like a policy doing its job — which is the
+ * one thing these tests exist to tell apart. For that case use `expectPrivilegeRefusal` (PF-086).
+ */
 export async function expectRlsRefusal(work: Promise<unknown>): Promise<void> {
-  const err = (await rejection(work)) as Error & { cause?: Error; code?: string };
-  const detail = `${err.message} ${err.cause?.message ?? ""}`;
+  const { e, detail } = await refusal(work);
+  if (/permission denied/i.test(detail))
+    throw new Error(
+      `Expected a policy refusal, got a missing privilege — that is a grant, not a policy: ${detail.slice(-300)}`,
+    );
   // The repositories turn a 42501 into FORBIDDEN (src/db/scope.ts, isRlsDenial); nothing else does.
-  const mapped = err.code === "FORBIDDEN" && err.message === "You don't have access to do that";
-  if (!mapped && pgError(err)?.code !== "42501" && !/row-level security/i.test(detail))
+  const mapped = e.code === "FORBIDDEN" && e.message === "You don't have access to do that";
+  if (!mapped && pgError(e)?.code !== "42501" && !/row-level security/i.test(detail))
     throw new Error(`Expected an RLS refusal (42501), got: ${detail.slice(-300)}`);
+}
+
+/**
+ * Postgres refused, and which of the two reasons applied is not the point: a policy that hides the
+ * row and a grant the role never had both leave the data untouched, which is all the caller checks.
+ * For a test whose subject IS the distinction, use the two helpers above and below instead.
+ */
+export async function expectAnyRefusal(work: Promise<unknown>): Promise<void> {
+  const { e, detail } = await refusal(work);
+  const mapped = e.code === "FORBIDDEN" && e.message === "You don't have access to do that";
+  if (!mapped && pgError(e)?.code !== "42501" && !/row-level security/i.test(detail))
+    throw new Error(`Expected a refusal (42501 or FORBIDDEN), got: ${detail.slice(-300)}`);
+}
+
+/**
+ * Postgres refused because the role lacks the table or column privilege — a revoked GRANT, not a
+ * policy. Both are 42501, so the test has to say which it means.
+ */
+export async function expectPrivilegeRefusal(work: Promise<unknown>): Promise<void> {
+  const { e, detail } = await refusal(work);
+  if (!/permission denied/i.test(detail))
+    throw new Error(
+      `Expected a missing privilege ("permission denied"), got: ${pgError(e)?.code ?? "no pg code"} ${detail.slice(-300)}`,
+    );
 }
 
 /** Asserts `work` failed with this Postgres error code (23503 foreign key, 23505 unique, …). */

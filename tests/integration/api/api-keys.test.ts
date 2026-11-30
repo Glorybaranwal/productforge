@@ -127,6 +127,7 @@ const addMember = (workspaceId: string, session: Session, role: "developer" | "q
       workspaceId,
       userId: session.userId,
       role,
+      name: session.name,
       createdAt: new Date().toISOString(),
     });
   });
@@ -227,6 +228,26 @@ describe("creating and using a key", () => {
     actAs(DEV);
     const devList = (await (await keysRoute.GET()).json()) as { keys: { id: string }[] };
     expect(devList.keys.map((k) => k.id)).toEqual([devs.key.id]);
+  });
+
+  it("names the member each listed key belongs to, and no one else (PF-089)", async () => {
+    await mintKey(null, { name: "owner key", scope: "read" });
+    await mintKey(DEV, { name: "dev key", scope: "write" });
+
+    const body = (await (await keysRoute.GET()).json()) as {
+      keys: { id: string }[];
+      members: Record<string, string>;
+    };
+    expect(body.members[DEMO_USER.userId]).toBe(DEMO_USER.name);
+    expect(body.members[DEV.userId]).toBe(DEV.name);
+    // QA is a member of the workspace but holds no key, so the response is not a directory of it.
+    expect(Object.keys(body.members).sort()).toEqual([DEMO_USER.userId, DEV.userId].sort());
+    expect(body.members[QA.userId]).toBeUndefined();
+
+    // A plain member sees only their own key, so there is nobody to name and no lookup is made.
+    actAs(DEV);
+    const devBody = (await (await keysRoute.GET()).json()) as { members: Record<string, string> };
+    expect(devBody.members).toEqual({});
   });
 });
 

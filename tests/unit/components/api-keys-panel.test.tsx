@@ -40,7 +40,14 @@ describe("apiKeyStatus", () => {
 
 describe("ApiKeysPanel", () => {
   it("explains that a key acts as its creator when there are none", () => {
-    render(<ApiKeysPanel initialKeys={[]} currentUserId={ME} seesWorkspaceKeys={false} />);
+    render(
+      <ApiKeysPanel
+        initialKeys={[]}
+        initialMembers={{}}
+        currentUserId={ME}
+        seesWorkspaceKeys={false}
+      />,
+    );
     expect(screen.getByText(/acts as you/i)).toBeTruthy();
   });
 
@@ -53,6 +60,7 @@ describe("ApiKeysPanel", () => {
           key({ id: "c", name: "Old", revokedAt: past }),
           key({ id: "d", name: "Lapsed", expiresAt: past }),
         ]}
+        initialMembers={{}}
         currentUserId={ME}
         seesWorkspaceKeys
       />,
@@ -63,6 +71,26 @@ describe("ApiKeysPanel", () => {
     expect(screen.getAllByText(/Never used/).length).toBe(4);
   });
 
+  it("names the member when one is recorded, and falls back to a short id when not (PF-089)", () => {
+    const LEFT = "33333333-3333-4333-8333-333333333333";
+    render(
+      <ApiKeysPanel
+        initialKeys={[
+          key({ id: "b", name: "Theirs", userId: OTHER }),
+          key({ id: "e", name: "Orphan", userId: LEFT }),
+        ]}
+        // Only OTHER is named: LEFT is a member who has left, or whose row predates the column.
+        initialMembers={{ [OTHER]: "Priya Raman" }}
+        currentUserId={ME}
+        seesWorkspaceKeys
+      />,
+    );
+    expect(screen.getByText(/Another member's key — Priya Raman/)).toBeTruthy();
+    expect(screen.getByText(/Another member's key — Member 33333333/)).toBeTruthy();
+    // The name replaces the id, rather than appearing next to it.
+    expect(screen.queryByText(/Member 22222222/)).toBeNull();
+  });
+
   it("shows the plaintext once and not again after a refetch or dismissal", async () => {
     const created = key({ name: "CI" });
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
@@ -71,7 +99,14 @@ describe("ApiKeysPanel", () => {
         : Response.json({ keys: [created] }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    render(<ApiKeysPanel initialKeys={[]} currentUserId={ME} seesWorkspaceKeys={false} />);
+    render(
+      <ApiKeysPanel
+        initialKeys={[]}
+        initialMembers={{}}
+        currentUserId={ME}
+        seesWorkspaceKeys={false}
+      />,
+    );
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "CI" } });
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));
     expect((await screen.findByTestId("api-key-plaintext")).textContent).toBe(
@@ -86,7 +121,14 @@ describe("ApiKeysPanel", () => {
   it("asks before revoking and says it stops working at once", async () => {
     const fetchMock = vi.fn(async () => Response.json({ keys: [] }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<ApiKeysPanel initialKeys={[key({})]} currentUserId={ME} seesWorkspaceKeys={false} />);
+    render(
+      <ApiKeysPanel
+        initialKeys={[key({})]}
+        initialMembers={{}}
+        currentUserId={ME}
+        seesWorkspaceKeys={false}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
     expect(screen.getByText(/immediately/)).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -97,5 +139,92 @@ describe("ApiKeysPanel", () => {
         { method: "DELETE" },
       ),
     );
+  });
+
+  it("offers no Revoke on a key that is already revoked or expired", () => {
+    // Only an active key can be revoked (api-key-list.tsx), and nothing tested that (PF-086).
+    render(
+      <ApiKeysPanel
+        initialKeys={[
+          key({ id: "aaaaaaaa-1111-4111-8111-111111111111", name: "Gone", revokedAt: past }),
+          key({ id: "bbbbbbbb-2222-4222-8222-222222222222", name: "Stale", expiresAt: past }),
+        ]}
+        initialMembers={{}}
+        currentUserId={ME}
+        seesWorkspaceKeys={false}
+      />,
+    );
+    expect(screen.getByText("Revoked")).toBeTruthy();
+    expect(screen.getByText("Expired")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
+  });
+
+  it("replaces the first plaintext when a second key is created, never stacks them", async () => {
+    const first = key({ id: "aaaaaaaa-1111-4111-8111-111111111111", name: "CI" });
+    const second = key({ id: "bbbbbbbb-2222-4222-8222-222222222222", name: "Deploy" });
+    let posts = 0;
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return Response.json({ keys: [] });
+      posts += 1;
+      return posts === 1
+        ? Response.json({ key: first, plaintext: "pf_test_aaaaaaaa_FIRST" }, { status: 201 })
+        : Response.json({ key: second, plaintext: "pf_test_bbbbbbbb_SECOND" }, { status: 201 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ApiKeysPanel
+        initialKeys={[]}
+        initialMembers={{}}
+        currentUserId={ME}
+        seesWorkspaceKeys={false}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "CI" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    expect((await screen.findByTestId("api-key-plaintext")).textContent).toBe(
+      "pf_test_aaaaaaaa_FIRST",
+    );
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Deploy" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("api-key-plaintext").textContent).toBe("pf_test_bbbbbbbb_SECOND"),
+    );
+    expect(screen.queryByText(/FIRST/)).toBeNull();
+  });
+
+  it("brings no plaintext back after the panel is unmounted", async () => {
+    // The secret is component state and nowhere else (api-keys-panel.tsx): a fresh panel has none.
+    const created = key({ name: "CI" });
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? Response.json({ key: created, plaintext: "pf_test_abcdefgh_SECRET" }, { status: 201 })
+        : Response.json({ keys: [created] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const view = render(
+      <ApiKeysPanel
+        initialKeys={[]}
+        initialMembers={{}}
+        currentUserId={ME}
+        seesWorkspaceKeys={false}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "CI" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    await screen.findByTestId("api-key-plaintext");
+
+    view.unmount();
+    render(
+      <ApiKeysPanel
+        initialKeys={[created]}
+        initialMembers={{}}
+        currentUserId={ME}
+        seesWorkspaceKeys={false}
+      />,
+    );
+    expect(screen.queryByTestId("api-key-plaintext")).toBeNull();
+    expect(screen.queryByText(/SECRET/)).toBeNull();
   });
 });

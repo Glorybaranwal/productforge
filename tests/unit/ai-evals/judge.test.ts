@@ -176,4 +176,31 @@ describe("judgeMisses", () => {
     }
     expect(isTokenCapReached(error)).toBe(true);
   });
+
+  it("falls back to position when the phrases do not match but the counts line up", async () => {
+    // The judge echoed its own wording instead of ours. With one verdict per miss, position is the
+    // only link left, and using it is better than scoring both as invalid (PF-081).
+    const { client } = fakeClient({
+      verdicts: [
+        { phrase: "totally different wording", match: true, outputItemId: "R1", reason: "first" },
+        { phrase: "also different", match: false, outputItemId: null, reason: "second" },
+      ],
+    });
+    const out = await judgeMisses(client, "sys", ["alert on failures", "export to csv"], items);
+    expect(out[0]).toMatchObject({ phrase: "alert on failures", match: true, outputItemId: "R1" });
+    expect(out[1]).toMatchObject({ phrase: "export to csv", match: false, reason: "second" });
+  });
+
+  it("gives up on a phrase when neither the wording nor the count lines up", async () => {
+    // Three misses, two verdicts, no phrase in common: nothing can be matched safely.
+    const { client } = fakeClient({
+      verdicts: [
+        { phrase: "nope", match: true, outputItemId: "R1", reason: "x" },
+        { phrase: "also nope", match: true, outputItemId: "R2", reason: "y" },
+      ],
+    });
+    const out = await judgeMisses(client, "sys", ["one", "two", "three"], items);
+    expect(out).toHaveLength(3);
+    expect(out.every((v) => !v.match && v.reason === "judge output invalid")).toBe(true);
+  });
 });

@@ -239,9 +239,24 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
   - Central `src/ai/orchestrator/rules.ts`: orphan stories, missing criteria, dependency cycles, duplicate codes.
   - **Done when:** each rule has a unit test.
   - _2026-11-19 (Module 4): orphan stories, uncovered requirements, duplicate codes, unknown dependencies, dependency cycles, missing criteria, missing tasks, oversized tasks, vague criteria — each tested in `tests/unit/stories/rules.test.ts`._
-- [ ] **PF-045 — Eval metrics v2** · Depends on: PF-028, PF-043
+- [x] **PF-045 — Eval metrics v2** · Depends on: PF-028, PF-043
   - Add coverage, traceability, criterion testability, unsupported-claim checks.
   - **Done when:** report shows all metrics from PRD §Success metrics.
+  - *2026-11-29:* done, on this reading of "shows all metrics": the report **accounts for** all six,
+    rather than printing the subset an eval can reach and leaving the rest unexplained. A new
+    "Success metrics (PRD)" table gives each one its target, its result, and where it is measured.
+    Only **schema-valid output** is measurable from a discovery eval on fixtures, and it already
+    was. Of the rest: **traceability of approved stories** is an invariant the schema enforces (a
+    story cannot be saved without a requirement), not a sample; **approval rate** and **workflow
+    completion** are production telemetry from the audit log; **time to first PRD draft** needs
+    wall-clock timing the harness does not record; and **requirement-to-story coverage** needs the
+    story stage, which this eval does not run — its nearest reading, expected requirements found,
+    is named in the row so nobody mistakes one for the other.
+    The alternative was to print numbers for metrics the harness cannot know, which would have been
+    fabrication. Two tests pin the six rows and that exactly four say "not measured here".
+    **Unsupported-claim checks** were already there as `inventions` (a mustNotInvent item stated as
+    EXPLICIT fails the fixture). Measuring coverage for real means running the story stage in the
+    eval — recorded under PF-063, which is where a full run belongs.
 
 ## Week 5 — Export and sprint planning
 
@@ -315,6 +330,9 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     minute, 2M tokens per workspace per UTC month, both from env; 429 `RATE_LIMITED` with the reason. Live
     views capped at 5 per user per server (ADR-035).
 - [ ] **PF-063 — Full eval report** · Depends on: PF-045
+  - *2026-11-29 (from PF-045):* to report **requirement-to-story coverage** against its ≥ 90 %
+    target, the eval has to run the story stage, not stop at discovery. That costs model calls on
+    every fixture, so decide the fixture subset and the token cap (PF-082) before the first run.
   - Run all fixtures; save `docs/EVAL_REPORT.md` with results against targets.
 - [ ] **PF-064 — Production deploy + demo seed** · Depends on: PF-016, PF-060
   - Seeded demo project (transaction monitoring dashboard).
@@ -345,10 +363,12 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
 
 ---
 
-- [ ] **PF-067 — Verify the database's certificate** · Depends on: PF-018
+- [~] **PF-067 — Verify the database's certificate** · Depends on: PF-018
   - Connect with `verify-full` against Supabase's root CA (downloaded from the project's database settings and
     shipped with the app) instead of `require`, so a machine pretending to be the database is refused.
   - **Done when:** the app and `db:*` scripts connect with certificate checks on; a wrong CA fails clearly.
+  - Code done 2026-11-29 (`src/db/ssl.mjs`, `drizzle.config.ts`, ADR-023 round 3). Waiting on the owner to
+    download the CA to `certs/supabase-prod-ca.crt`; until it is there, a remote connection refuses to open.
 
 ## Week 7 — Data into Postgres
 
@@ -416,7 +436,11 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Rotate the Supabase secret key, DB password and OpenAI key pasted in chat earlier (SEC-21); update
     `.env.local` and Vercel. Done by the user in the dashboards.
   - **Done when:** old keys are revoked and the app still signs in and runs discovery.
-- [~] **PF-080 — Minor findings from the UI and tests review (2026-11-22)** · Depends on: —
+  - *2026-11-29:* the owner's call — rotate **after** development is finished, not now, so a key
+    change cannot be confused with a code failure mid-build. The eu-west-1 project has been deleted,
+    so its credentials are dead already; what remains is the Mumbai secret key, DB password and
+    OpenAI key. Accepted risk while there is only test data (same reasoning as 2026-11-20).
+- [x] **PF-080 — Minor findings from the UI and tests review (2026-11-22)** · Depends on: —
   - `app/dashboard/layout.tsx` disables `no-restricted-imports` to read `dataBackend()` from `src/db/scope`:
     expose it from `src/lib` (next to `authDriver`) and drop the suppression.
   - Add `expect(arr.length).toBeGreaterThan(0)` before each `.every(...)` in discovery-data, planning-data and
@@ -440,12 +464,17 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     shape in the three `*-data` files is left alone on purpose — each `it` advances one pipeline
     narrative, and making every one self-sufficient would re-run discovery, PRD and backlog generation
     per test, in the suites that are already the slowest.
-    Fifth item, partly: `tests/unit/ai/blocks.test.ts` covers the prompt-injection case — `block()` is
-    the whole §7.8 mechanism and had no test; its assertions were checked against the real
-    implementation. **Still open:** the inflating-entry zip test and the `onFile` upload path in
-    `sources-panel.tsx`. Both need a run to be worth adding, and vitest cannot start in Claude's VM.
+    Fifth item done across two sessions. `tests/unit/ai/blocks.test.ts` covers the prompt-injection
+    case — `block()` is the whole §7.8 mechanism and had no test. `extract.test.ts` gained the zip
+    tests: the entry-count half of the bomb guard (1002 entries declaring 1014 bytes between them
+    pass the size check and are stopped by the count), and one pinning that the guard sums *declared*
+    sizes, so a header that lies low walks past it — which turned up **PF-088**.
+    `tests/unit/components/sources-upload.test.tsx` covers the `onFile` path: multipart FormData, the
+    right URL, no content type to break the boundary, and nothing sent when the chooser is dismissed.
+    Every assertion that could be checked without vitest was run against the real implementation
+    first; the jsdom ones could not be, so the suite run is their first real exercise.
 
-- [ ] **PF-081 — Deferred minors from the final review (2026-11-22)** · Depends on: —
+- [x] **PF-081 — Deferred minors from the final review (2026-11-22)** · Depends on: —
   - `run-progress.test.ts:74`: `slice(lastIndexOf + 2)` misbehaves when there is no frame boundary (latent, can only cause a false failure).
   - `run-progress.test.ts:59`: the `started` promise is not awaited.
   - The `empty:hidden` wrapper never hides now (cosmetic, a few px).
@@ -456,6 +485,58 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Add tests for the judge's phrase/index fallback paths.
   - ADR-010 token cap: add `EVAL_TOKEN_CAP` or correct the ADR, once the user decides.
   - **Done when:** each item above is done or has a reason noted here.
+  - *2026-11-29:* all nine settled.
+    `run-progress.test.ts` buffer trim: with a partial frame in the buffer `lastIndexOf` is -1, so
+    `slice(1)` ate its first byte; guarded, and checked both ways first. The unawaited `started`
+    promise must stay unawaited to run during the read, so a no-op catch marks it handled —
+    otherwise a throw in the loop reported an unhandled rejection over the real failure.
+    `empty:hidden`: deleted rather than worked around. `RunProgressNote` always renders its
+    `<p role="status">`, so the wrapper was never `:empty` and the class never fired; the live region
+    has to stay mounted for a screen reader to announce the message.
+    `word-diff`: tests for repeated words and punctuation, expectations taken from running it.
+    Judge: a non-match dropped the reason on the floor, so the report said a bare "missed" whether the
+    judge had said no or its output was unusable — the reason is kept and printed now. Both fallback
+    paths tested (position when the counts line up, giving up when they do not). `tier2Status()`
+    extracted from `discovery.eval.ts` and tested.
+    History panel refetch: left as it is, as the item allowed — correct, just not cached, and nothing
+    in a trace has pointed at it. ADR-010 token cap: already settled by PF-082.
+
+- [x] **PF-089 — Show a member's name on their API key** · Module 0 (platform) · Depends on: PF-083
+  - Split out of PF-086, where it was filed as a minor and is not one. An owner or admin sees
+    another member's key as `Member <first 8 of userId>` because nothing resolves a user id to a
+    name: `ownerLabel` has no directory to ask.
+  - Needs a server-side lookup of the workspace's members that respects RLS, then the panel can
+    show it. Decide whether the name rides with the keys payload or comes from a members endpoint.
+  - **Done when:** an admin sees another member's name on their key, and a member who has left, or
+  - **Done 2026-11-29 (ADR-039):** a nullable `name` on `workspace_members`, written from the verified session,
+    with a one-time backfill from `auth.users` in migration 0013. The existing select policy already shows a member
+    their teammates' rows, so no new policy, no endpoint reading the auth schema and no RLS-bypassing read were
+    needed, and the table-level grants mean PF-086's column list is untouched. Answered the open question: the name
+    rides with the keys payload as `{ keys, members }`, holding only the ids on the list, and a caller who sees only
+    their own keys skips the lookup. Rejected letting a member write their own row - RLS cannot restrict columns, so
+    the `isMe` UPDATE policy that needs would also let them rewrite their own `role`.
+    whom the viewer cannot see, still falls back to the short id.
+
+- [x] **PF-088 — A zip entry that lies low defeats the unpack guard (SEC-11)** · Depends on: —
+  - Found while adding the missing zip tests for PF-080, and verified against the real `zipEntries`:
+    the guard in `extract.ts` sums the *declared* uncompressed sizes from the central directory, so an
+    entry whose header declares 10 bytes over 2 000 real ones is accepted. A test now pins that
+    behaviour (`extract.test.ts`, "goes by the size a zip header declares").
+  - For a STORED entry the damage is bounded by `MAX_UPLOAD_BYTES` (10 MB), so this is not currently
+    exploitable in a harmful way. For a **DEFLATE** entry it is not bounded: a 10 MB upload that lies
+    low in its header can inflate to gigabytes inside mammoth, and nothing checks the inflated size.
+  - Options to weigh: read the compressed size (central directory offset 20) and sum
+    `max(declared, compressed)`; refuse an implausible declared/compressed ratio; or cap what mammoth
+    is allowed to produce. The first two are cheap and partial; the third is the real fix.
+  - **Done when:** a DEFLATE entry that lies low is refused, with a test that fails without the fix.
+  - *2026-11-29:* done, by the third option — the two cheap ones were rejected in ADR-038 because an
+    attacker only has to declare a believable number to walk past them. `unpackedBytesWithin()`
+    inflates each entry with `maxOutputLength` set to the remaining cap, so the decompressor refuses
+    to allocate past it. Red-green checked against the real logic before the test was written: the
+    bomb (declares 10, compresses to 211, inflates to 200 000) was **accepted** by the declared-size
+    sum and is **refused** now; honest stored and deflated entries still pass and report their real
+    size. The 50 MB cap itself is exercised only through `unpackedBytesWithin` with a small cap, not
+    through `extractSourceText` — a real fixture would mean a 50 MB string in a unit test.
 
 - [x] **PF-082 — Eval token cap** · Depends on: PF-029
   - ADR-010's cost guard: one `EVAL_TOKEN_CAP` for a whole `pnpm eval` run, shared by every eval file; stops before
@@ -517,7 +598,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     matrix test calls every write route with a `read` key and gets 403; no test or log line ever contains a
     plaintext key.
 
-- [ ] **PF-086 — PF-083 follow-ups from the final review** · Module 0 (platform) · branch `m0-api-key-polish` ·
+- [x] **PF-086 — PF-083 follow-ups from the final review** · Module 0 (platform) · branch `m0-api-key-polish` ·
       Depends on: PF-083
   - The eleven minors the whole-branch review triaged to backlog, none of which block the merge:
     column-level `SELECT` grant so `secret_hash` never rides along on a `select *` (needs
@@ -533,6 +614,39 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Member names:** an owner or admin sees another member's key as `Member <first 8 of userId>`, because no
     member directory exists. Needs a backend lookup before the UI can show a name.
   - **Done when:** each item is done or has a reason noted here.
+  - *2026-11-29:* **the column grant is done** — the one security item of the eleven. The three
+    `select *` calls and both `.returning()` calls in `pg-repository.ts` now name their columns,
+    `toApiKey` takes a row without `secretHash` so the type forbids it too, and migration 0012
+    revokes the member's table-level SELECT and re-grants it over the ten columns that are not
+    `secret_hash`. RLS chooses rows, never columns, so this is what keeps the hash in the verify
+    path. The verify path reads it through `adminDb()` and is unaffected. `rls-grants.test.ts`
+    expects `api_keys: ["INSERT"]` now and asserts `secret_hash` is not in the member's column
+    privileges. the rest followed the same day.
+  - **`expectRlsRefusal`** accepted any 42501, and a missing GRANT raises 42501 too — which the
+    column grant above made load-bearing, since an ungranted column then looked exactly like a
+    policy working. Split into `expectRlsRefusal` (policy) and `expectPrivilegeRefusal` (grant); the
+    three callers that really meant a privilege say so. `scope.ts` keeps the driver error as `cause`
+    on its FORBIDDEN, so a mapped one stays tellable apart; `cause` is not in the API error shape.
+  - **Clock-skew expiry:** the form works the date out from the browser's clock while the table
+    checks it against the server's `created_at`, so a clock a second fast refused the documented
+    366-day maximum. Inside five minutes it is brought back to the latest allowed; past that it is
+    still refused.
+  - **`refreshEpics`** refused an API key's approval mid-loop, leaving epics it had already moved.
+    The sweep is decided before the first write now.
+  - **Date hydration:** `Intl.DateTimeFormat` was left to the runtime's zone, so the server and the
+    hydrated page disagreed — verified as a real off-by-one-day (23 Nov UTC vs 24 Nov IST). Both
+    formatters pinned to UTC and the timestamp says so. Appended rather than asked of Intl:
+    `timeZoneName` cannot be combined with `dateStyle`/`timeStyle` and throws at construction.
+  - **`ownerLabel`**'s "Yours" branch was unreachable (both callers sit inside `!mine`) and would
+    have read "Yours's key". Removed, with the argument it needed.
+  - **Three Task 3 gaps** covered: no Revoke on a revoked or expired key, the first plaintext
+    replaced rather than stacked on a second create, none brought back after unmount. The fourth,
+    the empty-state wording, was already covered by "acts as you".
+  - **Deliberately not done.** *The PGlite suites' exact counts and ordering* — the same shape as
+    PF-080's third item, left for the same reason. *Splitting the 698-line `api-keys.test.ts`* —
+    churn with no behaviour change on an unmerged branch; the conflict risk outweighs it.
+    *Member names* — not a minor: it needs a member-directory lookup on the server. Raised as
+    **PF-089**.
 
 - [x] **PF-087 — Let the Jira sync use a read key** · Module 5 (sprint & export) · branch `m5-export-read-key` ·
       Depends on: PF-083
