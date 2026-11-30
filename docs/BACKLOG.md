@@ -306,10 +306,25 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     request and reason), like the PRD's version compare.
   - **Done when:** every requirement with more than one version can be compared, and each version links its CR.
   - 2026-11-22: done — `GET /api/projects/:id/requirements/history`, word diff, "Compare versions" on the discovery page.
-- [ ] **PF-055 — Sprint close-out and measured velocity** (stretch) · Depends on: PF-052
+- [~] **PF-055 — Sprint close-out and measured velocity** (stretch) · Depends on: PF-052
   - Close a sprint (done / carried over), move unfinished stories to the next sprint, and suggest velocity from the
     average of the last three closed sprints instead of the 5-points-per-person starting rule (ADR-017).
   - **Done when:** after two closed sprints the suggested velocity is their measured average, and carried-over
+  - **Backend done 2026-11-30; no UI yet, and tests deferred** (the owner asked to build first and test later with
+    injected data bugs and attacks, so this has had no test pass).
+  - `sprints` gains `closed_at` and `completed_points` (migration 0014). A check keeps them together, so a
+    half-closed row is impossible rather than merely unlikely, and another forbids negative points.
+  - `POST /api/sprints/:id/close` takes `{ doneStoryCodes }`. Delivery is not a status this app tracks — DRAFT /
+    APPROVED / REJECTED is about authorship — so the finished set is told to us rather than inferred. A code that
+    was never in the sprint is a 400; closing a closed sprint is a 409.
+  - Unfinished stories carry to the top of the next sprint, pinned so a re-plan cannot scatter them, with the
+    reason "Carried over from sprint N"; the next sprint is created if it does not exist. The whole plan is
+    rewritten through `replacePlan`, so a close lands completely or not at all.
+  - `measuredVelocity` averages the last three closed sprints; `velocitySuggestion` returns it once any sprint is
+    closed and falls back to the 5-points-per-person rule until then (ADR-017). A sprint that finished nothing
+    counts as a zero rather than being dropped, which would flatter the average.
+  - `service.ts` passed the 300-line rule, so the close-out moved to `closeout.ts`, re-exported from `service.ts`
+    so routes still call one entry point; imports go one way only.
     stories keep their place at the top of the next sprint.
 
 ## Week 6 — Quality and launch
