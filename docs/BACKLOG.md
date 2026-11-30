@@ -650,6 +650,20 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Committed on this branch rather than its own: GitHub is unreachable from here, so the local `main` is stale and
     a branch cut from it would read as reverting every merge since.
 
+- [x] **PF-095 — An API key could clear a human-review flag** · Module 8 (impact) ·
+      branch `m5-sprint-closeout` · Depends on: PF-083
+  - Found by attacking module 8. `refuseApiKeyApproval` guards all four gates, but not
+    `markReviewed`, so a `write` key could POST `/api/changes/:id/reviews` and tick off the "Needs
+    review" flag a requirement change raises — the only signal that stops a story built from the old
+    requirement going into a sprint — with the audit entry naming the key as the reviewer.
+  - **Done when:** a key cannot decide a change request or clear its flags, a person still can, and
+    each case fails without the guard that stops it.
+  - *2026-11-30:* guard added to `markReviewed` and, as a judgement call, to `discardChange` —
+    approving and discarding are two halves of one decision, and guarding only one leaves the rule
+    defeated by the other route (ADR-042). A key may still *propose*, which the suite pins
+    explicitly. `tests/integration/impact/api-key-decisions.test.ts`, 5 cases; red-checked by
+    removing both new guards, which fails exactly those two cases and leaves the human path green.
+
 - [ ] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
       Depends on: PF-013, PF-015
   - Browsers keep their Supabase JWT session (ADR-021); anything that is not a browser authenticates with a

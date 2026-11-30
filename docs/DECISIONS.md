@@ -1147,3 +1147,32 @@ implementation has not been executed: `tests/integration/sprints/close-out-attac
 the demo store, and the pg path is checked by types and by the lock it borrows, which is why
 PF-060's E2E pass still matters.
 
+### ADR-042 — A key may do the work; a person makes the decision (PF-095)
+
+**Context:** PF-083 gave the app API keys, and `refuseApiKeyApproval` keeps a key out of the four
+gates: confirming requirements, approving a PRD, approving stories, approving a change request. The
+impact module's *follow-up* steps were never given the same guard. `markReviewed` clears the "Needs
+review" flag a requirement change raises on a story or the PRD, and a `write` key could call it
+through `POST /api/changes/:id/reviews` — `currentContext()` hands the route a key context whenever
+the header is present. Those flags are the only thing standing between a requirement that moved and
+a sprint that still contains the story built from the old one, and the entry a key wrote recorded
+`reviewedBy` with the key's own name, so the audit trail read as though a person had signed off.
+
+**Decision:** `markReviewed` refuses a key. Marking an item reviewed is not bookkeeping about the
+work — it *is* the confirmation that a person looked, which is what the guard's own message
+already claimed ("API keys can't approve or confirm; a person must do this").
+
+**`discardChange` refuses a key too**, and this half is a judgement call rather than a plain bug
+fix. Approving and discarding are the two halves of one decision on a change request. Guarding only
+approval would let a key make a proposed change vanish before any person saw it — the same rule
+defeated by the other route. A script that wants to withdraw its own proposal can be given one; a
+blanket ability to discard anyone's cannot.
+
+**What a key may still do:** propose a change. That only creates work for a person, which is the
+point of having keys at all, and the test for this holds that line explicitly so a later tightening
+has to be deliberate.
+
+**Consequences:** a service-to-service integration that cleared review flags as part of a sync will
+now get a 403, which is the correct break — that integration was signing off on a human's behalf.
+Nothing else about keys changes, and `proposeChange` is untouched.
+
