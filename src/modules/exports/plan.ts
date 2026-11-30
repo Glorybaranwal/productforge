@@ -7,7 +7,7 @@ import type { Requirement } from "@/src/modules/requirements/schema";
 import { CRITERION_KIND_LABELS, storySentence, type Priority } from "@/src/modules/stories/schema";
 import { buildState, type BacklogContext } from "@/src/modules/stories/state";
 
-import type { DescriptionBlock, JiraExportOptions, JiraItem, JiraPlan } from "./schema";
+import type { DescriptionBlock, JiraExportOptions, JiraItem, JiraPlan, JiraStep } from "./schema";
 
 /** MoSCoW → Jira's default priority scheme. */
 export const JIRA_PRIORITY: Record<Priority, "High" | "Medium" | "Low"> = {
@@ -25,6 +25,16 @@ const summary = (text: string) =>
   text.length > SUMMARY_MAX ? `${text.slice(0, SUMMARY_MAX - 1)}…` : text;
 /** Jira labels can't contain spaces. */
 const label = (text: string) => text.trim().replace(/\s+/g, "-");
+
+/**
+ * The rows a step writes (PF-054). The plan's `counts` are deliberately left whole: they drive the
+ * "nothing is approved yet" check and the audit entry, which describe the backlog and not the file.
+ */
+export function itemsForStep(plan: JiraPlan, step: JiraStep): JiraItem[] {
+  if (step === "epics") return plan.items.filter((i) => i.level === "epic");
+  if (step === "children") return plan.items.filter((i) => i.level !== "epic");
+  return plan.items;
+}
 
 export function buildJiraPlan(
   b: BacklogContext,

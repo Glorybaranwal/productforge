@@ -125,7 +125,7 @@ Errors: `{ error: { code, message, details? } }`.
 | GET | /api/projects/:id/traceability | Requirement → PRD → stories → criteria → tasks matrix, score, gaps |
 | GET | /api/projects/:id/traceability/csv | The matrix as CSV (audit-logged export) |
 | GET | /api/projects/:id/exports | What would be exported (approved items only) and the export history |
-| POST | /api/projects/:id/exports/jira | Jira CSV (Cloud / Data Center) or JSON; audit-logged |
+| POST | /api/projects/:id/exports/jira | Jira CSV (Cloud / Data Center) or JSON; audit-logged. `step: epics \| children` splits the CSV in two for sites that won't link epics created in the same file (PF-054) |
 | GET | /api/projects/:id/exports/jira | The same file, options as query parameters, so a `read` key can fetch it (PF-087) |
 | GET | /api/projects/:id/sprints | Sprint board: sprints, stories, not planned (with reasons), warnings, forecast |
 | PUT | /api/projects/:id/sprints/settings | Velocity and sprint 1 start date |
