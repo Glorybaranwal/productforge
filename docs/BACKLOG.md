@@ -729,6 +729,25 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     original wording, and the Unreleased span shows NFR-01 v1 → v2 with its reason, FR-07 added, and the five
     stories approved since. No UI: release notes are a document to paste, so the route serves Markdown.
 
+- [x] **PF-099 — Try duplicate detection without embeddings** · Module 6 (intelligence) ·
+      branch `m5-sprint-closeout` · Depends on: PF-040
+  - Duplicate detection is planned with pgvector embeddings and parked under "Later"; neither pgvector nor
+    embedding calls are available here, and the repo's philosophy is rules-first, so the deterministic half was
+    worth measuring.
+  - **Done when:** either a detector good enough to show a person, or a recorded reason not to build one.
+  - *2026-11-30:* **built, measured, not shipped** (ADR-043). Plain token overlap scored US-004 "View
+    transactions" against US-005 "Filter transactions" at **0.75** — genuinely different stories, and the top pair
+    in the project. Weighting terms by rarity within the project brought it to 0.60, still above any useful
+    threshold, while a planted near-duplicate ("Export reports" beside "Download reports", sharing its
+    requirement) scored **under 0.25 and was missed**. Titles alone ranked correctly but with a 0.25-against-0.18
+    margin, which nothing can threshold.
+  - The cause is not tuning: the generated stories reuse phrasing — US-004 and US-005 have **byte-identical**
+    `soThat` text — so full-text overlap measures the generator's boilerplate, while a real paraphrase
+    ("download" against "export") shares no tokens at all. The two failures pull opposite ways, so no threshold
+    fixes both. The original plan's choice of embeddings is right, and now has numbers behind it.
+  - The code was deleted rather than left behind a flag; the ADR is the artifact. If something is wanted sooner,
+    the honest options are exact-title matching or a "most similar stories" list with no duplicate claim.
+
 - [ ] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
       Depends on: PF-013, PF-015
   - Browsers keep their Supabase JWT session (ADR-021); anything that is not a browser authenticates with a

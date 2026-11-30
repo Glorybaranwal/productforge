@@ -1176,3 +1176,44 @@ has to be deliberate.
 now get a 403, which is the correct break — that integration was signing off on a human's behalf.
 Nothing else about keys changes, and `proposeChange` is untouched.
 
+### ADR-043 — Duplicate detection waits for embeddings; the deterministic version measured too close to call (PF-099)
+
+**Context:** duplicate-story detection is planned with pgvector embeddings and parked under "Later".
+This environment cannot install pgvector or spend embedding calls, and the repo's own philosophy is
+rules-first (the QA module: "rules first, model only if needed"), so the cheap half was worth
+trying: two stories written from one requirement in different words should share most of their
+vocabulary. It was built, measured against the demo project, and **not shipped**.
+
+**What the measurements said**, scoring token-set overlap over title + iWant + soThat:
+
+- Plain overlap scored **US-004 "View transactions" against US-005 "Filter transactions" at 0.75** —
+  two genuinely different stories, the highest pair in the project.
+- Weighting each term by how rare it is in the project (so "transaction" in a transaction dashboard
+  counts for little) brought that pair down to **0.60** — still above any threshold that would catch
+  anything.
+- A planted near-duplicate, "Export reports" beside the existing "Download reports" and sharing its
+  requirement, scored **below 0.25 and was missed entirely**.
+- On titles alone the ranking came out right — the planted pair first — but with a margin of
+  **0.25 against 0.18**. Nothing can be thresholded reliably on 0.07.
+
+**Why, and it is not a tuning problem.** The generated stories reuse phrasing: US-004 and US-005
+have byte-identical `soThat` text ("I can find what I need without scrolling through everything").
+Full-text overlap therefore measures the generator's boilerplate rather than the story's meaning.
+Meanwhile a real paraphrase — "download" against "export" — shares no tokens at all. Those two
+failures pull in opposite directions, so no threshold, weighting or stopword list fixes both: one is
+the absence of meaning in shared words, the other the absence of shared words in the same meaning.
+That gap is precisely what an embedding closes.
+
+**Decision:** no token-based duplicate detector ships. The feature stays Later and waits for
+embeddings, which the original plan chose correctly. The code was deleted rather than left behind a
+flag — dead code in this repo has already cost us once (`velocitySuggestion` in PF-055 was dead, so
+nobody noticed the UI never used it).
+
+**If something is wanted before embeddings arrive**, the two honest options are narrow ones: flag
+only stories whose titles match after normalisation, which is precise and nearly useless; or show a
+"most similar stories" list with no duplicate claim attached, leaving the judgement entirely with
+the reader. Neither should be called duplicate detection.
+
+**Consequences:** this ADR is the whole artifact. Anyone tempted by the cheap version can read the
+numbers here instead of rebuilding it.
+
