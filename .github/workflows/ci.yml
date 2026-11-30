@@ -37,6 +37,9 @@ jobs:
       - run: pnpm test
       # Catches production-only failures (server/client boundaries, config) before Vercel does.
       - run: pnpm build
+      # SEC-04: nothing key-shaped may reach what the browser downloads. Runs on the build above,
+      # so it checks the real bundle rather than the source.
+      - run: pnpm scan:client
 
   audit:
     name: Dependency audit
