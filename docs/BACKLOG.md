@@ -681,6 +681,30 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     the carve-out `auth-gate.ts` documents ("anything beyond audit on a safe method is a defect: make the route a
     POST"). `recordExport` is audit-only.
 
+- [x] **PF-097 — AI vs human tracking** · Module 6 (intelligence) · branch `m5-sprint-closeout` ·
+      Depends on: PF-053
+  - The Modules sheet has carried this as a "Later" item with no code. It answers the PRD's **AI artifact approval
+    rate ≥ 80%**, which PF-045 recorded as not measurable from an eval: an eval grades output against fixtures,
+    while this is about what people did with that output, so it can only be read off real projects. Every row
+    already carries `origin` (`ai` | `human` | `ai_edited`) and a status, so nothing new is recorded.
+  - **Done when:** a project shows what share of the AI's proposals a person approved, how much they edited first,
+    and how much they wrote themselves, without double-counting versions.
+  - *2026-11-30:* `src/modules/impact/origin.ts` (pure `tally`/`originMetrics` + a `getOriginMetrics` loader),
+    `GET /api/projects/:id/origin`, and a report page linked from the project page. The counting rule is the whole
+    job and is documented in the module: an artifact is a *code* (or the project's one PRD), so an AI draft a
+    person edited and then approved counts **once**; who proposed it is the origin of its **first** version, so a
+    later `ai_edited` does not move it out of the AI's column — that would flatter the rate exactly where the AI
+    needed the most help; it counts as approved if **any** version reached APPROVED, because editing an approved
+    artifact opens a fresh draft beside it (ADR-006).
+  - **The rate divides by what has been decided**, not by everything proposed. Dividing by every proposal showed a
+    project mid-review as failing the 80% target when nothing had been judged yet — caught by reading the output,
+    not the types. Pending work is reported beside the rate instead, and the rate is null until something is
+    decided, never 0, which reads as a verdict.
+  - Verified by executing it: the seeded demo project reads 13/13 proposed and approved (100%, meets target), and
+    after a person edits one approved story into v2 it reports `edited=1, takenAsIs=12` with the story still
+    counted once. 8 cases over the pure rule cover pending, rejected, human-written, out-of-order versions, the
+    empty project and the target boundary. **The UI is unverified** — no runner here can render a component.
+
 - [ ] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
       Depends on: PF-013, PF-015
   - Browsers keep their Supabase JWT session (ADR-021); anything that is not a browser authenticates with a
