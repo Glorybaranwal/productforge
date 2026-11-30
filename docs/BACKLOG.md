@@ -705,6 +705,30 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     counted once. 8 cases over the pure rule cover pending, rejected, human-written, out-of-order versions, the
     empty project and the target boundary. **The UI is unverified** — no runner here can render a component.
 
+- [x] **PF-098 — Release notes from approved changes** · Module 6 (intelligence) ·
+      branch `m5-sprint-closeout` · Depends on: PF-053, PF-056
+  - Listed under "Later (not scheduled)" and in the tracker's Modules sheet with no code. Built because it needs
+    no model call and no blocked dependency: the facts are already recorded, so "what changed since we last agreed
+    the spec" is a query rather than a generation. **Flagged for the owner:** this was unscheduled work; say if it
+    should wait.
+  - **Done when:** a project's changes read as a document a person can paste into a release, grouped by the PRD
+    version that agreed them, with nothing listed twice and nothing silently dropped.
+  - *2026-11-30:* `src/modules/impact/release-notes.ts` (pure `releaseNotes` + `releaseNotesToMarkdown`, and a
+    loader), `GET /api/projects/:id/release-notes` with `?format=md` for the file. A span runs from one approved
+    PRD version to the next, `(previous approval, this approval]`, and work agreed since the latest approval is
+    **Unreleased** — real, agreed, not yet in an approved spec. Audited like every other export (SEC-06), which
+    widened `recordExport`'s union by one word.
+  - Two defects found by reading the generated document rather than the types:
+    - **"PRD v1 — nothing was agreed in this span."** The original requirements are confirmed at Gate 1, not
+      through change requests, so the version that first agreed the spec read as empty. Spans now carry the
+      requirements whose first approval falls in them.
+    - **A changed requirement was listed twice** in one span, once as agreed and once as changed — and it had
+      vanished from the span that originally agreed it, because `listByProject` returns only current versions. Now
+      uses `listVersions`, and a code any change in the span reports is reported there only.
+  - Verified by generating a real document: PRD v1 lists the seven original requirements, NFR-01 among them at its
+    original wording, and the Unreleased span shows NFR-01 v1 → v2 with its reason, FR-07 added, and the five
+    stories approved since. No UI: release notes are a document to paste, so the route serves Markdown.
+
 - [ ] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
       Depends on: PF-013, PF-015
   - Browsers keep their Supabase JWT session (ADR-021); anything that is not a browser authenticates with a

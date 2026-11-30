@@ -176,3 +176,4 @@ export async function reanalyzeChange(
 }
 
 export * from "./origin";
+export * from "./release-notes";
