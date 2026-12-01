@@ -17,11 +17,14 @@ export function StoryChip({
   story,
   sprint,
   actions,
+  readOnly = false,
 }: {
   story: BoardStory;
   /** Where it is now; null = not planned. */
   sprint: number | null;
   actions: BoardActions;
+  /** In a closed sprint: the story is a record, so it can't be dragged or moved (PF-055). */
+  readOnly?: boolean;
 }) {
   const { busy, dragging, setDragging, sprintNumbers, base } = actions;
   const next = (sprintNumbers.at(-1) ?? 0) + 1;
@@ -29,7 +32,7 @@ export function StoryChip({
   return (
     <li
       data-story={story.code}
-      draggable={!busy}
+      draggable={!busy && !readOnly}
       onDragStart={(e) => {
         e.dataTransfer.setData("text/plain", story.code);
         e.dataTransfer.effectAllowed = "move";
@@ -38,7 +41,7 @@ export function StoryChip({
       onDragEnd={() => setDragging(null)}
       className={cn(
         "space-y-1.5 rounded-lg border bg-background p-3 text-sm shadow-xs",
-        !busy && "cursor-grab active:cursor-grabbing",
+        !busy && !readOnly && "cursor-grab active:cursor-grabbing",
         dragging === story.code && "opacity-50",
         story.problems.length > 0 && "border-amber-300",
       )}
@@ -74,24 +77,26 @@ export function StoryChip({
           ))}
         </ul>
       )}
-      <NativeSelect
-        aria-label={`Move ${story.code} to`}
-        className="h-7 text-xs"
-        value={value}
-        disabled={busy || (story.status !== "APPROVED" && sprint === null)}
-        onChange={(e) => {
-          const v = e.target.value;
-          void actions.move(story.code, v === "none" ? null : Number(v));
-        }}
-      >
-        {sprintNumbers.map((n) => (
-          <option key={n} value={String(n)}>
-            {n === sprint ? `In sprint ${n}` : `Move to sprint ${n}`}
-          </option>
-        ))}
-        <option value={String(next)}>Move to a new sprint ({next})</option>
-        <option value="none">{sprint === null ? "Not planned" : "Take out of the plan"}</option>
-      </NativeSelect>
+      {!readOnly && (
+        <NativeSelect
+          aria-label={`Move ${story.code} to`}
+          className="h-7 text-xs"
+          value={value}
+          disabled={busy || (story.status !== "APPROVED" && sprint === null)}
+          onChange={(e) => {
+            const v = e.target.value;
+            void actions.move(story.code, v === "none" ? null : Number(v));
+          }}
+        >
+          {sprintNumbers.map((n) => (
+            <option key={n} value={String(n)}>
+              {n === sprint ? `In sprint ${n}` : `Move to sprint ${n}`}
+            </option>
+          ))}
+          <option value={String(next)}>Move to a new sprint ({next})</option>
+          <option value="none">{sprint === null ? "Not planned" : "Take out of the plan"}</option>
+        </NativeSelect>
+      )}
     </li>
   );
 }

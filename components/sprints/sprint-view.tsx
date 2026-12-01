@@ -119,6 +119,19 @@ export function SprintView({ project, initial }: { project: Project; initial: Sp
         () => `Saved sprint ${sprint.number}.`,
       );
     },
+    closeSprint: async (sprint: BoardSprint, doneStoryCodes) => {
+      await call(`/api/sprints/${sprint.id}/close`, "POST", { doneStoryCodes }, (b) => {
+        const closed = b.sprints.find((s) => s.id === sprint.id);
+        const carried = (
+          b.sprints.find((s) => s.number === sprint.number + 1)?.stories ?? []
+        ).filter((s) => s.reason === `Carried over from sprint ${sprint.number}`).length;
+        return `Closed sprint ${sprint.number} — ${plural(closed?.completedPoints ?? 0, "point")} finished${
+          carried
+            ? `, ${plural(carried, "story", "stories")} carried into sprint ${sprint.number + 1}`
+            : ""
+        }.`;
+      });
+    },
   };
 
   const f = board.forecast;

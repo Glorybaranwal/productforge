@@ -93,6 +93,13 @@ export const sprints = pgTable(
     goal: varchar("goal", { length: 300 }).notNull(),
     autoGoal: boolean("auto_goal").notNull(),
     capacityPoints: integer("capacity_points").notNull(),
+    /**
+     * Set when the PM closes the sprint (PF-055). A closed sprint is history: the planner leaves it
+     * alone, and its `completedPoints` are what later velocity is measured from. Null = still open.
+     */
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    /** Points the team actually finished, recorded at close. Null while the sprint is open. */
+    completedPoints: integer("completed_points"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -101,6 +108,12 @@ export const sprints = pgTable(
     unique("sprints_project_number_key").on(t.projectId, t.number),
     check("sprints_number_positive", sql`${t.number} > 0`),
     check("sprints_capacity", sql`${t.capacityPoints} between 0 and 500`),
+    // Either both closure columns are set or neither is: a closed sprint always has a measurement.
+    check("sprints_closed_together", sql`(${t.closedAt} is null) = (${t.completedPoints} is null)`),
+    check(
+      "sprints_completed_points",
+      sql`${t.completedPoints} is null or ${t.completedPoints} >= 0`,
+    ),
     ...managed("sprints", t.workspaceId),
   ],
 ).enableRLS();

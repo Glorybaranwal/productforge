@@ -306,11 +306,35 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     request and reason), like the PRD's version compare.
   - **Done when:** every requirement with more than one version can be compared, and each version links its CR.
   - 2026-11-22: done — `GET /api/projects/:id/requirements/history`, word diff, "Compare versions" on the discovery page.
-- [ ] **PF-055 — Sprint close-out and measured velocity** (stretch) · Depends on: PF-052
+- [x] **PF-055 — Sprint close-out and measured velocity** (stretch) · Module 5 (sprints) ·
+      branch `m5-sprint-closeout` · Depends on: PF-052
   - Close a sprint (done / carried over), move unfinished stories to the next sprint, and suggest velocity from the
     average of the last three closed sprints instead of the 5-points-per-person starting rule (ADR-017).
   - **Done when:** after two closed sprints the suggested velocity is their measured average, and carried-over
     stories keep their place at the top of the next sprint.
+  - *2026-11-30, backend:* built with no UI and no test pass (the owner asked to build first and test later with
+    injected data bugs and attacks).
+  - `sprints` gains `closed_at` and `completed_points` (migration 0014). A check keeps them together, so a
+    half-closed row is impossible rather than merely unlikely, and another forbids negative points.
+  - `POST /api/sprints/:id/close` takes `{ doneStoryCodes }`. Delivery is not a status this app tracks — DRAFT /
+    APPROVED / REJECTED is about authorship — so the finished set is told to us rather than inferred. A code that
+    was never in the sprint is a 400; closing a closed sprint is a 409.
+  - Unfinished stories carry to the top of the next sprint, pinned so a re-plan cannot scatter them, with the
+    reason "Carried over from sprint N"; the next sprint is created if it does not exist. The whole plan is
+    rewritten through `replacePlan`, so a close lands completely or not at all.
+  - `measuredVelocity` averages the last three closed sprints; `velocitySuggestion` returns it once any sprint is
+    closed and falls back to the 5-points-per-person rule until then (ADR-017). A sprint that finished nothing
+    counts as a zero rather than being dropped, which would flatter the average.
+  - `service.ts` passed the 300-line rule, so the close-out moved to `closeout.ts`, re-exported from `service.ts`
+    so routes still call one entry point; imports go one way only.
+  - *2026-11-30, finished:* closed sprints are immutable (ADR-040) and the close-out is reachable. Reading the
+    backend back found two defects: the planner knew nothing about `closed_at`, so a re-plan or a drag reshuffled
+    stories through a closed sprint and invalidated the points it had recorded; and `velocitySuggestion` was dead
+    code — nothing imported it — so the settings panel never stopped showing the starting guess. The velocity half
+    of the done-when is **verified** (two closed sprints at 10 and 20 points suggest 15) by executing `velocityFor`
+    and `planSprints` under node's type stripping: 7/7 and 6/6 cases, no test runner being usable here. The
+    carry-over half is built but has never run against a database — that is PF-091. `planProjectSprints` moved to
+    `replan.ts`, mirroring `closeout.ts`, to keep `service.ts` under the 300-line rule (318 → 222).
 
 ## Week 6 — Quality and launch
 
@@ -545,7 +569,39 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     usage and an early stop.
   - *2026-11-22:* built (`tests/ai-evals/token-cap.ts`, `global-setup.ts`); 11 unit tests, red-green checked.
 
-- [x] **PF-085 — `db:seed` hardening and tests** · Module 1 (projects) · branch `m1-seed-tests` ·
+- [x] **PF-091 — Attack the sprint close-out** · Module 5 (sprints) · branch `m5-sprint-closeout` ·
+      Depends on: PF-055
+  - The adversarial pass the owner asked for ("inject data bugs, attack") over close-out — not more happy-path
+    tests. It needs a database (PGlite reaches the repository layer), which is why it is not part of PF-055.
+  - Targets, each one a way the recorded velocity or the carry-over could be corrupted:
+    - a `doneStoryCodes` entry naming a story in **another workspace's** sprint;
+    - two closes of the same sprint **racing**: both pass the `closedAt` check, then both write;
+    - closing sprint 3 while sprint 2 is still open — where does the carry-over land?
+    - a story carried into a sprint that **already holds it**;
+    - story points changed by a **new story version** between the load and the write, so `completed_points`
+      records a total that was never true;
+    - `doneStoryCodes` repeated, empty, or ten thousand long.
+  - **Done when:** each target either provably cannot happen or has a failing case and a fix, and
+    `sprints_closed_together` / `sprints_completed_points` are shown to hold under each.
+  - *2026-11-30:* run against the real service layer and the demo seed (`tests/integration/sprints/close-out-attacks.test.ts`,
+    13 cases). **Three findings, all fixed, all checked red first** (ADR-041):
+    - **two closes landing together both succeeded** — the guard and the write were separate
+      transactions, so the second discarded the first: one sprint recorded call B's points while a
+      story call A had recorded as delivered was carried out of it. Two *different* sprints of one
+      project were worse: no guard fired at all. Now one atomic `replacePlanOnClose`; the loser gets a 409.
+    - **10 000 codes produced an 89 KB error**, the message naming every unknown code. Capped the
+      array at 500 and the message at ten names: 89 KB → 41 bytes.
+    - **a sprint that finished nothing reported "measured velocity: 1"**, which would become the
+      capacity of every later sprint and admit nothing. Zero is now treated as no measurement.
+    - Held up unchanged: another workspace's sprint id is a 404 and a code only in another
+      workspace's sprint is a 400 (tenant scoping); duplicate codes count once; a re-plan that
+      discards hand placements leaves a closed sprint exactly as it was.
+    - Not covered: the Postgres path of the new write never ran — the suite uses the demo store, so
+      the pg implementation rests on types and on the project lock it borrows from `moveStory`.
+      `sprints_closed_together` / `sprints_completed_points` were verified on PGlite under PF-055,
+      not re-checked per attack.
+
+
       Depends on: PF-064
   - From the PF-064 whole-branch review. The seed is exercised only in store mode and `scripts/db-seed.ts` has no
     test of its own, which is why a script that could not load passed every check.
@@ -576,17 +632,135 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
 > Why now: the pipeline is built and all of its data is in Postgres, so the remaining work is making the public
 > URL safe to hand out. See ADR-036. Each task below is one module, one branch, one pull request.
 
-- [x] **PF-092 — `sslFor`'s "no CA" test only passed where PF-067 was not set up** · Module 0 (platform) ·
-      branch `m1-seed-tests` · Depends on: PF-067
-  - Found by executing the whole test corpus locally for the first time (59 files, 464 cases). The case asserting
-    that a missing CA refuses the connection cleared `DATABASE_CA_CERT` but let the lookup fall through to
-    `DEFAULT_CA_FILE`, which is `certs/supabase-prod-ca.crt` — the path PF-067 tells the developer to save their CA
-    to. So it passed in CI, where `certs/*.crt` is gitignored, and failed on any machine actually configured.
-  - **Done when:** the case passes whether or not a CA is present at the default path.
-  - *2026-11-30:* it now points `DATABASE_CA_CERT_FILE` at a path that cannot exist. Verified both ways by running
-    the suite from two working directories, the default path being relative: 5/6 → 6/6 with the CA on disk, and
-    6/6 → 6/6 without it. Committed on this branch rather than its own: GitHub is unreachable from here (the proxy
-    refuses it), so the local `main` is stale and a branch cut from it would show every merge since as a revert.
+
+- [x] **PF-093 — Attack the Jira export** · Module 5 (exports) · branch `m5-sprint-closeout` ·
+      Depends on: PF-050
+  - The export is where this app's data leaves for someone else's spreadsheet or issue tracker, so a story's own
+    text is untrusted input to a file format. Same instruction as PF-091: attack it, don't add happy-path tests.
+  - **Done when:** a hostile story title cannot change the exported file's shape or meaning, and each case is shown
+    to fail without the defence that stops it.
+  - *2026-11-30:* `tests/integration/exports/jira-csv-attacks.test.ts`, 8 cases, end to end through `exportJira`.
+    **No bugs found — `csvCell` already defends both attacks**, which is worth recording as much as a fix: a
+    formula leader (`=`, `+`, `-`, `@`, tab, CR) is prefixed with `'`, and a title carrying `","` and a CRLF is
+    quoted, so it cannot inject a row. Checked by removing each defence in turn: without the formula guard 2 cases
+    fail, without quoting 3 do and the row injection actually lands. Also covered: tenant isolation (another
+    workspace's project is a 404), GET/POST parity for PF-087's read key, the refusal when nothing is approved, and
+    a hostile `epicKeys` value from PF-054 landing in one cell rather than reshaping the file.
+  - Not covered: the file is never given to a real Jira importer here — that is still PF-050's done-when.
+
+- [x] **PF-094 — Attack the backlog invariants** · Modules 2-4 · branch `m5-sprint-closeout` ·
+      Depends on: PF-040
+  - CLAUDE.md §7's rules 5, 6 and 7 are the product's promise — a human-approved backlog, every item traceable, and
+    nothing approved by a machine. They were asserted by code review and by the tests of the features that happen
+    to touch them, never attacked on their own.
+  - **Done when:** each rule has a case that tries to break it through a route a caller actually has, and each case
+    is shown to fail without the defence that stops it.
+  - *2026-11-30:* `tests/integration/backlog/invariants.test.ts`, 8 cases. **Nothing broken.** An approved story
+    refuses an in-place edit ("approved and frozen"); `startStoryVersion` adds `v2/DRAFT` and leaves `v1/APPROVED`
+    as it was, and a second call is refused rather than leaving one code with two competing drafts; a requirement
+    code that is unknown, absent, or real only in another workspace is refused; regenerating an approved story is
+    refused, and regenerating its draft leaves exactly one approved row. Red-checked: removing `requireDraft`
+    fails the freeze case, removing `validateLinks` fails both traceability cases.
+  - Committed on this branch rather than its own: GitHub is unreachable from here, so the local `main` is stale and
+    a branch cut from it would read as reverting every merge since.
+
+- [x] **PF-095 — An API key could clear a human-review flag** · Module 8 (impact) ·
+      branch `m5-sprint-closeout` · Depends on: PF-083
+  - Found by attacking module 8. `refuseApiKeyApproval` guards all four gates, but not
+    `markReviewed`, so a `write` key could POST `/api/changes/:id/reviews` and tick off the "Needs
+    review" flag a requirement change raises — the only signal that stops a story built from the old
+    requirement going into a sprint — with the audit entry naming the key as the reviewer.
+  - **Done when:** a key cannot decide a change request or clear its flags, a person still can, and
+    each case fails without the guard that stops it.
+  - *2026-11-30:* guard added to `markReviewed` and, as a judgement call, to `discardChange` —
+    approving and discarding are two halves of one decision, and guarding only one leaves the rule
+    defeated by the other route (ADR-042). A key may still *propose*, which the suite pins
+    explicitly. `tests/integration/impact/api-key-decisions.test.ts`, 5 cases; red-checked by
+    removing both new guards, which fails exactly those two cases and leaves the human path green.
+
+- [x] **PF-096 — Pin what an API key is allowed to be** · Module 0 (platform) ·
+      branch `m5-sprint-closeout` · Depends on: PF-083
+  - Follows PF-095, which found one missing guard in this area. The scope model itself had no test the local runner
+    could execute — `tests/unit/lib/api-key.test.ts` needs `vi.mock` — so none of it had ever run outside CI.
+  - **Done when:** both layers of the scope model are pinned, a key cannot outlive the access it borrows, a bad key
+    is told nothing useful, and each case fails without the thing that stops it.
+  - *2026-11-30:* `tests/integration/api-keys/scope.test.ts`, 11 cases. **No bugs: the model holds, in two
+    independent layers.** A read key is refused outright on a mutating request, *and* `effectiveRole` caps it to the
+    weakest role whatever its owner holds — so even if the surface header were ever wrong, every manager-gated
+    action still refuses it on role alone. Also pinned: revoked, expired, and owner-left-the-workspace all refuse;
+    unknown prefix, wrong secret and malformed header give one identical message, so there is no oracle; a key can
+    neither mint nor revoke a key; and `requestSurface` classifies by method, treating an unknown method as
+    mutating and anything off `/api` as a page.
+  - Checked by inspection as well: every `GET` handler under `app/api` writes nothing but an audit row, which is
+    the carve-out `auth-gate.ts` documents ("anything beyond audit on a safe method is a defect: make the route a
+    POST"). `recordExport` is audit-only.
+
+- [x] **PF-097 — AI vs human tracking** · Module 6 (intelligence) · branch `m5-sprint-closeout` ·
+      Depends on: PF-053
+  - The Modules sheet has carried this as a "Later" item with no code. It answers the PRD's **AI artifact approval
+    rate ≥ 80%**, which PF-045 recorded as not measurable from an eval: an eval grades output against fixtures,
+    while this is about what people did with that output, so it can only be read off real projects. Every row
+    already carries `origin` (`ai` | `human` | `ai_edited`) and a status, so nothing new is recorded.
+  - **Done when:** a project shows what share of the AI's proposals a person approved, how much they edited first,
+    and how much they wrote themselves, without double-counting versions.
+  - *2026-11-30:* `src/modules/impact/origin.ts` (pure `tally`/`originMetrics` + a `getOriginMetrics` loader),
+    `GET /api/projects/:id/origin`, and a report page linked from the project page. The counting rule is the whole
+    job and is documented in the module: an artifact is a *code* (or the project's one PRD), so an AI draft a
+    person edited and then approved counts **once**; who proposed it is the origin of its **first** version, so a
+    later `ai_edited` does not move it out of the AI's column — that would flatter the rate exactly where the AI
+    needed the most help; it counts as approved if **any** version reached APPROVED, because editing an approved
+    artifact opens a fresh draft beside it (ADR-006).
+  - **The rate divides by what has been decided**, not by everything proposed. Dividing by every proposal showed a
+    project mid-review as failing the 80% target when nothing had been judged yet — caught by reading the output,
+    not the types. Pending work is reported beside the rate instead, and the rate is null until something is
+    decided, never 0, which reads as a verdict.
+  - Verified by executing it: the seeded demo project reads 13/13 proposed and approved (100%, meets target), and
+    after a person edits one approved story into v2 it reports `edited=1, takenAsIs=12` with the story still
+    counted once. 8 cases over the pure rule cover pending, rejected, human-written, out-of-order versions, the
+    empty project and the target boundary. **The UI is unverified** — no runner here can render a component.
+
+- [x] **PF-098 — Release notes from approved changes** · Module 6 (intelligence) ·
+      branch `m5-sprint-closeout` · Depends on: PF-053, PF-056
+  - Listed under "Later (not scheduled)" and in the tracker's Modules sheet with no code. Built because it needs
+    no model call and no blocked dependency: the facts are already recorded, so "what changed since we last agreed
+    the spec" is a query rather than a generation. **Flagged for the owner:** this was unscheduled work; say if it
+    should wait.
+  - **Done when:** a project's changes read as a document a person can paste into a release, grouped by the PRD
+    version that agreed them, with nothing listed twice and nothing silently dropped.
+  - *2026-11-30:* `src/modules/impact/release-notes.ts` (pure `releaseNotes` + `releaseNotesToMarkdown`, and a
+    loader), `GET /api/projects/:id/release-notes` with `?format=md` for the file. A span runs from one approved
+    PRD version to the next, `(previous approval, this approval]`, and work agreed since the latest approval is
+    **Unreleased** — real, agreed, not yet in an approved spec. Audited like every other export (SEC-06), which
+    widened `recordExport`'s union by one word.
+  - Two defects found by reading the generated document rather than the types:
+    - **"PRD v1 — nothing was agreed in this span."** The original requirements are confirmed at Gate 1, not
+      through change requests, so the version that first agreed the spec read as empty. Spans now carry the
+      requirements whose first approval falls in them.
+    - **A changed requirement was listed twice** in one span, once as agreed and once as changed — and it had
+      vanished from the span that originally agreed it, because `listByProject` returns only current versions. Now
+      uses `listVersions`, and a code any change in the span reports is reported there only.
+  - Verified by generating a real document: PRD v1 lists the seven original requirements, NFR-01 among them at its
+    original wording, and the Unreleased span shows NFR-01 v1 → v2 with its reason, FR-07 added, and the five
+    stories approved since. No UI: release notes are a document to paste, so the route serves Markdown.
+
+- [x] **PF-099 — Try duplicate detection without embeddings** · Module 6 (intelligence) ·
+      branch `m5-sprint-closeout` · Depends on: PF-040
+  - Duplicate detection is planned with pgvector embeddings and parked under "Later"; neither pgvector nor
+    embedding calls are available here, and the repo's philosophy is rules-first, so the deterministic half was
+    worth measuring.
+  - **Done when:** either a detector good enough to show a person, or a recorded reason not to build one.
+  - *2026-11-30:* **built, measured, not shipped** (ADR-043). Plain token overlap scored US-004 "View
+    transactions" against US-005 "Filter transactions" at **0.75** — genuinely different stories, and the top pair
+    in the project. Weighting terms by rarity within the project brought it to 0.60, still above any useful
+    threshold, while a planted near-duplicate ("Export reports" beside "Download reports", sharing its
+    requirement) scored **under 0.25 and was missed**. Titles alone ranked correctly but with a 0.25-against-0.18
+    margin, which nothing can threshold.
+  - The cause is not tuning: the generated stories reuse phrasing — US-004 and US-005 have **byte-identical**
+    `soThat` text — so full-text overlap measures the generator's boilerplate, while a real paraphrase
+    ("download" against "export") shares no tokens at all. The two failures pull opposite ways, so no threshold
+    fixes both. The original plan's choice of embeddings is right, and now has numbers behind it.
+  - The code was deleted rather than left behind a flag; the ADR is the artifact. If something is wanted sooner,
+    the honest options are exact-title matching or a "most similar stories" list with no duplicate claim
 
 - [ ] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
       Depends on: PF-013, PF-015
@@ -717,6 +891,29 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Follow-up: a pool-level `statement_timeout` on the admin client in place of the 2 s client-side race, so an
     abandoned counter query cannot retain its pooled connection. Needs a run to see what a cap would do to
     `db:audit` and `db:check`, which share that pool.
+
+- [x] **PF-102 — The stand-in runner ran `beforeAll` before every test** · Module 0 (platform) ·
+  branch `m5-sprint-closeout` · Depends on: —
+  - Found while checking why `prd-data` (2/7) and `agent-runs-data` (6/8) failed under
+    `scripts/run-ts.mjs` while both are green in CI. `beforeAll` was pushed onto the same list as
+    `beforeEach`, and `afterAll` onto `afterEach`, so a PGlite suite built a **fresh empty database
+    before every test and closed it after**. The first test wrote a PRD draft and passed; the second
+    looked for it in a database that had been created a moment earlier.
+  - **Fix:** the hooks keep sharing the per-test lists, so each keeps the scope it was registered in,
+    and two sets mark the ones that run once — before the first, and after the last, test carrying
+    them. `tests/unit/tooling/hook-lifecycle.test.ts` is the regression test; it is near-tautological
+    under vitest, which is the point — it guards the stand-in runner.
+  - **Effect:** every PGlite suite now runs in this environment — 126 tests across 12 files, all
+    green, including the real row-level-security suites. The 13 files using `beforeAll` were each
+    re-run to confirm nothing depended on the old behaviour.
+  - No false greens came of the bug: re-running setup makes tests *more* isolated, so a suite
+    depending on earlier state failed loudly rather than passing wrongly.
+  - **Left:** `vi.mock` is still unshimmed, so `api-keys-data`, `rate-limit-data` and
+    `integration/api/rate-limit` cannot start here. Faithful `vi.mock` needs transform-time hoisting
+    (plain ESM evaluates imports before the call runs), which is more machinery than it is worth
+    today — those three stay CI-only. One known divergence is recorded in the shim: it clears env
+    stubs after each test, where vitest leaves them standing.
+  - **Done when:** the hook-lifecycle test passes, and the suites that exposed the bug do too. ✅
 
 ## Later (not scheduled)
 

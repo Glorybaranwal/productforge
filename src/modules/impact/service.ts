@@ -174,3 +174,6 @@ export async function reanalyzeChange(
   await analyze(ctx, fresh ?? change, b, candidates, deps);
   return result(ctx, change.id, false);
 }
+
+export * from "./origin";
+export * from "./release-notes";

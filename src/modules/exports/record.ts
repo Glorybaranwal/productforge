@@ -8,7 +8,7 @@ import type { ExportRecord } from "./schema";
 export async function recordExport(
   ctx: WorkspaceContext,
   projectId: string,
-  thing: "jira" | "prd" | "backlog" | "traceability",
+  thing: "jira" | "prd" | "backlog" | "traceability" | "release-notes",
   details: Record<string, string | number | null>,
 ): Promise<void> {
   await recordAudit(ctx, {
