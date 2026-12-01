@@ -387,6 +387,22 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
   - *2026-11-20:* Playwright config (demo mode, port 3100) + J1 (project, dumb-user and CSP checks) and J2
     (discovery) specs written. *2026-11-22:* `@playwright/test` 1.65.1 added; J1 + J2 pass on the developer's Mac
     (`pnpm test:e2e`, demo mode). Left: J3–J8 from the test plan.
+  - *2026-12-01:* **the whole pipeline was walked by hand** in the browser against a demo-mode dev server, which
+    had never been possible before: project → sources → discovery → clarify → re-run → Gate 1 → PRD → Gate 2 →
+    backlog → Gate 3 → traceability → sprint plan → Jira CSV. Everything held. Worth recording from the walk:
+    the clarify loop really feeds back (run 1 gave 12 requirements, run 2 gave 15 after answers and
+    assumptions); Gate 1 refuses while a question is open, and re-running raised a *new* question that had to be
+    resolved before it would pass; approving removes Edit/Reject from the requirements and turns the PRD's
+    actions into "Edit as version 2", so ADR-006 is visible in the UI and not just in the database; traceability
+    scored 100% with 14/14 on all five links and correctly left the one open question out of the count rather
+    than quietly counting it; the planner filled sprint 1 to exactly 25/25 points; the CSV came out at 272 lines
+    with the `Issue ID / Parent / Issue Type` header PF-050 settled.
+  - **This does not close the task.** The journeys were driven by hand, and what PF-060 asks for is specs that
+    run in CI. The walk de-risks writing them — every selector and gate behaviour is now known — but J3–J8 stay
+    unwritten.
+  - *Non-finding, recorded so it is not chased again:* the export page sat on "Loading project…" for over 15
+    seconds on first visit. It is a server component, so that is Turbopack compiling the route on demand in dev;
+    a second visit rendered it. Not a product defect.
 - [x] **PF-061 — Role permissions** · Depends on: PF-042
   - Only Owner/Admin/PM approve; Developer/QA edit drafts and comment. Tests per role.
   - *2026-11-20:* `route-matrix.test.ts` calls every write route as Developer and QA: 403 except the 9 member
