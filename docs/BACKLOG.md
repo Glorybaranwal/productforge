@@ -329,9 +329,18 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     scored 100% with 14/14 on all five links and correctly left the one open question out of the count rather
     than quietly counting it; the planner filled sprint 1 to exactly 25/25 points; the CSV came out at 272 lines
     with the `Issue ID / Parent / Issue Type` header PF-050 settled.
-  - **This does not close the task.** The journeys were driven by hand, and what PF-060 asks for is specs that
-    run in CI. The walk de-risks writing them — every selector and gate behaviour is now known — but J3–J8 stay
-    unwritten.
+  - *2026-12-01, later:* **J3–J8 written** from that walk — `j3-gates`, `j4-prd`, `j5-backlog`,
+    `j6-traceability`, `j7-sprints`, `j8-export`, plus `throughGate1/2/3` helpers. The walk is what made them
+    worth writing rather than guessing: `resolveAllQuestions` is a loop, not a count, because a re-run raises
+    new questions; the sprint assertion compares a sprint's points against its **own capacity**, not the team
+    velocity, because capacity can be lowered for a holiday; Gate 3 approves only *ready* stories, so the spec
+    does not demand that every story end approved.
+  - **Never executed.** Playwright cannot run in Claude's environment (no browser binaries, no network to
+    fetch them), so `pnpm test:e2e` on the developer's Mac is their first run. Three mistakes were caught
+    before handover by checking the source rather than trusting the walk: the sprint board returns
+    `settings.velocity` and per-sprint `capacity`/`stories`, not a top-level `velocity` and `storyCodes`; the
+    traceability score is 0–100 with `null` for open questions; and the export route's parameter is `target`,
+    not `edition`, so the Data Center case would have fetched the Cloud file and failed on its own assertion.
   - *Non-finding, recorded so it is not chased again:* the export page sat on "Loading project…" for over 15
     seconds on first visit. It is a server component, so that is Turbopack compiling the route on demand in dev;
     a second visit rendered it. Not a product defect.
