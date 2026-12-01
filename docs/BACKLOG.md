@@ -395,8 +395,12 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
   - The README gained two Mermaid diagrams: the three gates, and the layer rule that the model is only ever
     called from the server. **Unrendered here** — Mermaid cannot be rendered in this environment — so they are
     worth one look on GitHub.
-  - **Left:** screenshots and the recording, which need the app running in demo mode (it was restarted in
-    Postgres mode, which asks for sign-in), and the eval results, which need PF-063's model run.
+  - *2026-12-01, later:* **screenshots done.** Five captures in `docs/images/`, taken from a real demo-mode
+    run at a 1280-wide viewport: the project pipeline with all seven steps showing their live badges, discovery
+    with evidence labels and source quotes beside the Gate 1 panel, the backlog with coverage, the traceability
+    matrix at 100%, and the two planned sprints. The project behind them was rebuilt through the API rather
+    than by clicking — three calls instead of twenty — which is also a decent smoke test of the routes.
+  - **Left:** the screen recording, and the eval results, which need PF-063's model run.
 - [ ] **PF-066 — Major dependency upgrades** · Depends on: PF-016
   - vitest 4 → 5, postgres (driver) 3 → 4, @vitejs/plugin-react 5 → 6: Dependabot skips majors (ADR-025), so each is
     upgraded on its own branch, with release notes read and CI green.
