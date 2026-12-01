@@ -29,6 +29,9 @@ test.describe("J6 · traceability", () => {
     for (const r of open) expect(r.score).toBeNull();
 
     // Everything that does need a story has one, and the score (0-100) says so.
+    // `required` is asserted to be a real count first: comparing two undefined fields passes,
+    // which would turn this whole case green against a response that carried no coverage at all.
+    expect(trace.coverage.required).toBeGreaterThan(0);
     expect(trace.coverage.withStory).toBe(trace.coverage.required);
     expect(trace.coverage.approved).toBe(trace.coverage.required);
     expect(trace.score).toBe(100);

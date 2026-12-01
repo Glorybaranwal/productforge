@@ -33,6 +33,9 @@ test.describe("J8 · Jira export", () => {
     const state = (await backlog.json()) as { stories: { code: string; status: string }[] };
     const approved = state.stories.filter((s) => s.status === "APPROVED");
     const drafts = state.stories.filter((s) => s.status !== "APPROVED");
+    // Without this, an empty list makes the loop below vacuous and the case passes on a CSV
+    // that contains nothing at all.
+    expect(approved.length).toBeGreaterThan(0);
     for (const story of approved) expect(csv).toContain(story.code);
     // "Drafts and rejected stories never leave ProductForge."
     for (const story of drafts) expect(csv).not.toContain(story.code);
