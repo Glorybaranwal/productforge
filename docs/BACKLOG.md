@@ -1063,6 +1063,26 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Done when:** the headers are read from a real response and every absence is explained. ✅
 
 
+- [x] **PF-101 — Attack the traceability reads across two workspaces (SEC-17)** · M6 Intelligence ·
+  branch `m6-traceability-attacks` · Depends on: —
+  - Traceability is the widest single read in the product — it walks requirements, PRD, stories, criteria, tasks
+    and change reviews at once — and SEC-17 had sat Pending since the row was written.
+  - Two suites, 11 cases: `tests/integration/traceability/cross-workspace.test.ts` (service layer, memory
+    driver) and `tests/integration/db/traceability-isolation.test.ts` (real Postgres RLS on PGlite with the
+    real migrations). The matrix, the coverage score, the gap count and the CSV export are each refused to a
+    neighbouring workspace, and the four repositories behind them return nothing on their own, not only behind
+    `getProject`.
+  - **No defect found.** Recorded as a negative result on purpose: every attack is paired with a control that
+    makes the empty answer mean something — the same call, the same project id, a session inside the workspace,
+    returning rows; a QA member still reading the matrix, so the refusals are about the workspace and not the
+    role; and a real export appearing through the same reader that saw nothing after the refused one.
+  - **Found along the way:** the PGlite suites *do* run in this environment. `rls`, `rls-grants`, `rls-members`,
+    `rls-writes`, `repositories` and `data-audit` are 82/82 green under `scripts/run-ts.mjs`. The standing note
+    that database tests cannot run here was about vitest's native binary, not the database. `prd-data` (2/7) and
+    `agent-runs-data` (6/8) fail on shared state between cases and `vi.mock` is unshimmed — harness gaps, not
+    product defects; both are green in CI under vitest.
+  - **Done when:** 11 cases pass with their controls, `tsc` and `eslint` clean. ✅
+
 ## Later (not scheduled)
 
 - Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·
