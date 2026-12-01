@@ -7,6 +7,8 @@ criteria and technical tasks, linked requirement → story → criterion → tas
 
 > Status: early development. See `docs/STATUS.md`.
 
+![The project pipeline: seven steps, each showing what it is waiting for](docs/images/pipeline.jpg)
+
 ## Run it
 
 **Easiest:** double-click `Start ProductForge.command` in this folder (Finder). It installs on first run and opens
@@ -63,6 +65,29 @@ flowchart LR
 The model is only ever called from the server, its output is checked against a schema *and* the
 business rules before anything is written, and uploaded documents are wrapped as data that the
 prompt states is never an instruction.
+
+## What it looks like
+
+Every requirement carries an evidence label and quotes the sentence it came from. Gate 1 freezes
+them; the panel on the right records who confirmed, and when.
+
+![Discovery: requirements with evidence labels and their source quotes, and the Gate 1 panel](docs/images/discovery.jpg)
+
+Stories are generated from the approved PRD and linked back to the requirements they implement.
+Gate 3 approves them; the coverage panel shows what is still waiting on an answer.
+
+![Backlog: epics and stories with points and approval state, and requirement coverage](docs/images/backlog.jpg)
+
+The matrix is the claim the product makes: every approved requirement, followed through the PRD to
+its stories, criteria, tasks and approval. An open question has no story by design and is left out
+of the score rather than counted as a gap.
+
+![Traceability: a 100% score with all five links complete, and the open question listed as a gap](docs/images/traceability.jpg)
+
+Planning is deterministic, not generated: never over a sprint's capacity, never a story before one
+it depends on, Must before Should before Could.
+
+![Sprint plan: two sprints, each filled to capacity, with per-story priority and dependencies](docs/images/sprints.jpg)
 
 ## Docs
 
