@@ -763,6 +763,18 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Red-checked: both new cases fail against the old code and pass against the new.
   - **Done when:** the race test passes for `generateBacklog` and `proposeChange`. ✅
 
+- [x] **PF-106 — Attack the failed-run path (§7.2)** · AI Core · branch `m3-provenance` · Depends on: —
+  - §7.2 hides three promises in one sentence: nothing is written, the retry is *told what was wrong*, and the
+    run is marked failed. `tests/integration/ai/failed-run.test.ts` drives the **real** discovery stage with a
+    stubbed model, so the real business rules decide, 5 cases.
+  - The sharp one: a requirement labelled `EXPLICIT` whose `sourceQuote` appears in no source. It is valid
+    JSON and a lie about evidence, which is the product's whole claim. Refused twice, nothing written, and the
+    retry's feedback names the rule that failed.
+  - **No defect found.** The controls make that mean something: the same output with a quote really in the
+    source is saved; a retry that lands writes once, not twice; and a fresh run after a failed one still works,
+    so a failure leaves nothing poisoned behind it.
+  - **Done when:** 5 cases pass with their controls. ✅
+
 ## Later (not scheduled)
 
 - Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·
