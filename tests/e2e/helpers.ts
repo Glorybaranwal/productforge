@@ -50,7 +50,7 @@ export async function throughGate1(page: Page, projectUrl: string): Promise<void
   await resolveAllQuestions(page);
   // The product refuses to confirm while answers are unapplied, and says so.
   await page.getByRole("button", { name: "Re-run with answers" }).click();
-  await expect(page.getByText(/answers not applied yet/)).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByText(/not applied yet/)).toHaveCount(0, { timeout: 60_000 });
   await resolveAllQuestions(page);
 
   await page.getByRole("button", { name: "Confirm requirements" }).click();

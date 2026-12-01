@@ -404,7 +404,13 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     velocity, because capacity can be lowered for a holiday; Gate 3 approves only *ready* stories, so the spec
     does not demand that every story end approved.
   - **Never executed.** Playwright cannot run in Claude's environment (no browser binaries, no network to
-    fetch them), so `pnpm test:e2e` on the developer's Mac is their first run. Three mistakes were caught
+    fetch them), so `pnpm test:e2e` on the developer's Mac is their first run.
+  - *Static check, since the specs cannot be run:* every button label and banner the specs select on was
+    grepped against `components/` and `app/`. Twelve matched. Two did not, and both were worth the look —
+    `Edit as version 2` is built as `Edit as version ${version + 1}` (fine, Playwright's name option matches
+    a substring), and the unapplied-answers banner is `{n} answer{s} not applied yet`, which renders
+    **singular** when exactly one is pending. The regex was `/answers not applied yet/`, so it would have
+    missed that case; it is now `/not applied yet/`. Three mistakes were caught
     before handover by checking the source rather than trusting the walk: the sprint board returns
     `settings.velocity` and per-sprint `capacity`/`stories`, not a top-level `velocity` and `storyCodes`; the
     traceability score is 0–100 with `null` for open questions; and the export route's parameter is `target`,
