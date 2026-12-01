@@ -165,7 +165,7 @@ export const pgAgentRuns: AgentRunRepository = {
 
   saveIdempotent: (scope, record) =>
     inUserTx(scope, async (tx) => {
-      await tx
+      const inserted = await tx
         .insert(idempotencyRecords)
         .values({
           workspaceId: scope.workspace.id,
@@ -175,6 +175,8 @@ export const pgAgentRuns: AgentRunRepository = {
           createdBy: scope.session.userId,
           createdAt: new Date(record.createdAt),
         })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ key: idempotencyRecords.key });
+      return inserted.length > 0;
     }),
 };

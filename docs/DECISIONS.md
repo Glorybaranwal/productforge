@@ -1082,3 +1082,29 @@ rather than writing an untraceable row — that is the intent, and no path in th
 tests pass unchanged. What the database still cannot state is that `requirement_codes` name requirements that
 exist in the same project; those are free text, checked only for being non-empty (`cardinality >= 1`), and the
 service remains the only thing that checks they resolve. Worth a trigger or a join table if that ever bites.
+
+### ADR-047 — The idempotency key is reserved before the work, not recorded after it (PF-104)
+
+**Context:** `withIdempotency` read the key, did the work, then saved the record. The request that window exists
+for is the one most likely to arrive twice — a second click on Generate — and two clicks landing together both
+read "no record" and both generate. `runStage` already refuses a stage that is *already running* for a project
+(ADR-027), so with a slow model the second request usually fails with CONFLICT rather than double-spending; but
+with a quick stage, or a second instance, a second run really happens. Either way the documented contract — a
+repeated key returns the first result instead of starting a second run — did not hold.
+
+**Decision:** for work whose result id can be chosen up front — a single agent run — `withReservedIdempotency`
+reserves the key first, carrying the id the run will be created with, so the primary key on
+`(workspace_id, operation, key)` decides the race instead of the clock. The loser reads the winner's record and
+gets the winner's run back, in flight or finished: the page follows a run's progress anyway, so a second click
+becomes invisible rather than an error. It waits briefly for the row to appear, because the winner reserves
+before it inserts; if it never appears the winner died in that gap, and the loser finishes the job under the id
+already on record, so the key keeps the promise it made.
+
+**Why not for all four callers:** the backlog pipeline's result is three runs under a composite id, and a change
+proposal's id comes from the insert, so neither can name its id before doing the work. Reserving those needs a
+record with no result yet — a nullable `result_id` and a migration — so they keep the old behaviour for now
+(PF-105). Discovery and the PRD are the two Generate buttons a person actually double-clicks.
+
+**Also:** the in-memory store now refuses a duplicate `agent_runs.id`, which the primary key has always refused
+in Postgres. Without that, a race the database would stop passed its tests on the memory driver — the store has
+to be as strict as the thing it stands in for, or testing against it proves less than it appears to.

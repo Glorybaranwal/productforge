@@ -736,6 +736,26 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     renumbers and re-runs `pnpm db:generate`. Each chain is internally correct meanwhile.
   - **Done when:** the attack is refused, a human row is still accepted, the database suite is green. ✅
 
+- [x] **PF-104 — Attack the Idempotency-Key promise (§8)** · AI Core · branch `m3-provenance` · Depends on: —
+  - `tests/integration/ai/idempotency-race.test.ts`: two controls (the same key twice in sequence replays; two
+    keys are two runs) and the attack — the same key on two requests in flight.
+  - **Found:** both requests read "no record", both generated. `runStage`'s already-running guard (ADR-027)
+    masks this with a slow model by failing the second with CONFLICT, but a quick stage or a second instance
+    produces a real second run. The contract — a repeated key returns the first result — held in neither case.
+  - **Fixed** for discovery and the PRD with `withReservedIdempotency`: the key is reserved first, carrying the
+    id the run will be created with, so the primary key decides the race and the loser gets the winner's run
+    back, in flight or done (ADR-047).
+  - **Also:** the memory store now refuses a duplicate `agent_runs.id`, as the primary key always did in
+    Postgres. Without it the race passed on the memory driver — a stand-in that is laxer than the real thing
+    makes its tests prove less than they look like they prove.
+
+- [ ] **PF-105 — Reserve idempotency for the backlog pipeline and change proposals** · AI Core · Depends on: PF-104
+  - Those two cannot name their result id before doing the work: the pipeline's is three run ids joined, and a
+    change proposal's comes from the insert. Reserving them needs a record with no result yet — `result_id`
+    nullable, a migration, and a rule for a reservation whose work never finished.
+  - The backlog generate is the most expensive button in the product (three runs), so this is worth doing.
+  - **Done when:** the same race test passes for `generateBacklog` and `proposeChange`.
+
 ## Later (not scheduled)
 
 - Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·
