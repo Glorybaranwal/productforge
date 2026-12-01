@@ -718,6 +718,24 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     abandoned counter query cannot retain its pooled connection. Needs a run to see what a cap would do to
     `db:audit` and `db:check`, which share that pool.
 
+- [x] **PF-103 — Attack the provenance rule in the database (§7.3)** · M3 Stories / M0 Platform ·
+  branch `m3-provenance` · Depends on: —
+  - Rules 5, 6 and 7 were attacked at the service layer by PF-094. This asks the other question: what would
+    the **database** accept from a path that forgets? `tests/integration/db/provenance.test.ts`, under real RLS
+    on PGlite, 6 cases.
+  - **Held already:** rule 5 is a real constraint (`cardinality(requirement_codes) >= 1`), and the composite
+    foreign keys refuse a run or a parent story belonging to another workspace.
+  - **Found:** `origin = 'ai'` with `agent_run_id` null inserted happily. Rule 3 was the service layer's habit,
+    not an invariant — the next bulk write or repair script would leave rows nothing can trace to a run.
+  - **Fixed:** migration 0014 adds `origin = 'human' or agent_run_id is not null` to all six tables carrying
+    both columns, with `ai_edited` on the strict side (ADR-046). Controls pin that a hand-written row, which has
+    no run by definition, is still accepted. All 132 database tests pass unchanged.
+  - **Known gap, left open deliberately:** `requirement_codes` are free text; the database checks only that the
+    list is non-empty, not that the codes resolve to requirements of that project. The service checks it.
+  - **Numbering:** this is `0014` on this branch, and PR #23 also has an `0014`. Whichever merges second
+    renumbers and re-runs `pnpm db:generate`. Each chain is internally correct meanwhile.
+  - **Done when:** the attack is refused, a human row is still accepted, the database suite is green. ✅
+
 ## Later (not scheduled)
 
 - Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·

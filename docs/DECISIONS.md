@@ -1057,3 +1057,28 @@ already makes deliberately, and for the same reason. `displayName` in `src/lib/s
 deriving it; the migration's SQL repeats that rule once, for the backfill only. A member with no name recorded —
 one who has left, or whom RLS hides from the viewer — falls back to the short id.
 
+
+### ADR-046 — A row no person wrote must name the run that wrote it (PF-103)
+
+**Context:** §7.3 lists `agent_run_id` among the columns every generated row carries, and the services always set
+it. The column is nullable, correctly — a row a person added by hand has no run — but nothing stated the other
+half, so the database accepted `origin = 'ai'` with no run at all. Rule 3 was a habit of the service layer, not an
+invariant: the next write path to forget it, a bulk import or a repair script, would leave rows that nothing can
+trace back to the run that produced them. The attack that found it is an insert any member of the workspace is
+allowed to make; only the provenance is wrong.
+
+**Decision:** six identical check constraints, one per table carrying both columns (`epics`, `stories`,
+`acceptance_criteria`, `technical_tasks`, `requirements`, `prds`): `origin = 'human' or agent_run_id is not null`.
+`ai_edited` is deliberately on the strict side of that line — a person editing an AI row does not erase where it
+came from, and keeping the run is what lets the origin metrics tell "taken as it was" from "needed work" (PF-097).
+
+**Why a check and not a trigger:** a check is declarative, costs nothing on read, and appears in the catalogue
+beside the rules each table already states, which is where the next person looks. Migration 0014 is hand-written
+because drizzle-kit cannot run in this environment; the snapshot was edited to match and diffed against its
+predecessor to confirm the only change is those six check sets.
+
+**Consequences:** a path that genuinely needs to write an AI row before its run exists would now fail, loudly,
+rather than writing an untraceable row — that is the intent, and no path in the product does it: all 132 database
+tests pass unchanged. What the database still cannot state is that `requirement_codes` name requirements that
+exist in the same project; those are free text, checked only for being non-empty (`cardinality >= 1`), and the
+service remains the only thing that checks they resolve. Worth a trigger or a join table if that ever bites.
