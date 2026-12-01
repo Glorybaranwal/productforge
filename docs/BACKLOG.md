@@ -601,7 +601,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
       `sprints_closed_together` / `sprints_completed_points` were verified on PGlite under PF-055,
       not re-checked per attack.
 
-- [ ] **PF-085 — `db:seed` hardening and tests** · Module 1 (projects) · branch `m1-seed-tests` ·
+
       Depends on: PF-064
   - From the PF-064 whole-branch review. The seed is exercised only in store mode and `scripts/db-seed.ts` has no
     test of its own, which is why a script that could not load passed every check.
@@ -613,11 +613,25 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Cover the resume branches that have no test: a PRD draft with no approval, and stories with no sprints.
   - **Done when:** each item above is done or has a reason noted here, and one test fails if the seed script
     stops loading.
+  - **Done 2026-11-29.** `tests/integration/scripts/db-seed.test.ts` runs the real script in a child process, so a
+    module-resolution break fails a test instead of a deploy - the script must stay CommonJS, and nothing else
+    imports it, which is why a script that could not load passed every check. It covers the `DATA_DRIVER` refusal and
+    argument parsing (no `--email`, `--email` with no value, `--email` after another argument).
+  - Step-name wrapping and `AppError` code and `details` preservation are covered by failing a step through
+    `sourceRepository.insert`, with the plain-`Error` case keeping the original as its `cause`.
+  - The need-check now ignores `REJECTED` stories, as `stories/service.ts` already does. The bug needed a story
+    added by hand (which carries no criteria or tasks) and then rejected - a generated story keeps its criteria when
+    rejected, so it was never the trigger. A regression test builds exactly that state.
+  - Both resume branches now have a test: a PRD generated but never approved, and stories with no sprints.
+  - **Reason noted, not done:** the unknown-email message has no test. It is reached only after a successful
+    `auth.users` lookup, so covering it needs a live database, like the rest of `tests/integration/db`. The argument
+    parsing that guards it is covered above.
 
 ## Week 9 — Access control and abuse limits (2026-11-22)
 
 > Why now: the pipeline is built and all of its data is in Postgres, so the remaining work is making the public
 > URL safe to hand out. See ADR-036. Each task below is one module, one branch, one pull request.
+
 
 - [x] **PF-093 — Attack the Jira export** · Module 5 (exports) · branch `m5-sprint-closeout` ·
       Depends on: PF-050
@@ -746,7 +760,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     ("download" against "export") shares no tokens at all. The two failures pull opposite ways, so no threshold
     fixes both. The original plan's choice of embeddings is right, and now has numbers behind it.
   - The code was deleted rather than left behind a flag; the ADR is the artifact. If something is wanted sooner,
-    the honest options are exact-title matching or a "most similar stories" list with no duplicate claim.
+    the honest options are exact-title matching or a "most similar stories" list with no duplicate claim
 
 - [ ] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
       Depends on: PF-013, PF-015
