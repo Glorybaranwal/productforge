@@ -1108,6 +1108,13 @@ already drops ids with no row behind them. `makeId` lets a caller say how its re
 pipeline joins three. The pipeline's `load` returns null until a run exists, because "nothing yet" and "nothing
 to do" must not look alike to a caller that is waiting.
 
+**The loser's fallback (added on a cold re-read, same day):** waiting one second for the winner's run to
+appear is right when the winner is quick and wrong when it is not — and a real database makes it not, because a
+stage loads its context before it inserts its run. Falling through to do the work under the winner's id then
+hits the primary key and surfaces a raw database error, which is *worse* than the CONFLICT the caller used to
+get. So that path now catches the collision, waits once more for the winner's run, and replays it; the original
+error is only rethrown if no run ever appears. The race working is not an error worth showing anyone.
+
 **Also:** the in-memory store now refuses a duplicate `agent_runs.id`, which the primary key has always refused
 in Postgres. Without that, a race the database would stop passed its tests on the memory driver — the store has
 to be as strict as the thing it stands in for, or testing against it proves less than it appears to.
