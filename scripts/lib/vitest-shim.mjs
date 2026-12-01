@@ -48,10 +48,22 @@ export function beforeEach(fn) {
 export function afterEach(fn) {
   after.push(fn);
 }
+/**
+ * beforeAll/afterAll share the per-test hook lists with beforeEach/afterEach, so a hook keeps the
+ * scope it was registered in, and `onceBefore`/`onceAfter` mark the ones that must run only once:
+ * the first, and after the last, test that carries them. Aliasing them to the per-test hooks
+ * rebuilt the whole fixture for every test, which quietly broke any suite whose second test
+ * builds on what the first one made (PF-102).
+ */
+const onceBefore = new Set();
+const onceAfter = new Set();
+
 export function beforeAll(fn) {
+  onceBefore.add(fn);
   before.push(fn);
 }
 export function afterAll(fn) {
+  onceAfter.add(fn);
   after.push(fn);
 }
 
@@ -377,21 +389,39 @@ const stubbedEnv = {};
 export async function __run() {
   let pass = 0;
   const failed = [];
-  for (const t of tests) {
+  const ranOnce = new Set();
+  /** The last test carrying this afterAll hook, so it runs once, at the end of its scope. */
+  const isLastFor = (hook, index) => !tests.slice(index + 1).some((o) => o.after.includes(hook));
+  for (const [index, t] of tests.entries()) {
     try {
-      for (const h of t.before) await h();
+      for (const h of t.before) {
+        if (onceBefore.has(h)) {
+          if (ranOnce.has(h)) continue;
+          ranOnce.add(h);
+        }
+        await h();
+      }
       await t.fn();
       pass++;
       console.log("  ok   " + t.name);
     } catch (e) {
       failed.push(t.name);
       console.log(
-        `  FAIL ${t.name}\n       ${String(e?.message ?? e)
+        `  FAIL ${t.name}\n       ${String(
+          process.env.SHIM_STACK ? (e?.stack ?? e) : (e?.message ?? e),
+        )
           .split("\n")
           .join("\n       ")}`,
       );
     } finally {
-      for (const h of t.after) await h();
+      for (const h of t.after) {
+        if (onceAfter.has(h) && !isLastFor(h, index)) continue;
+        await h();
+      }
+      // KNOWN DIVERGENCE: vitest leaves env stubs standing until a suite unstubs them
+      // (unstubEnvs defaults to false); this resets after every test. Every suite here re-stubs
+      // in beforeEach, so nothing depends on it today — but a suite that stubs only in beforeAll
+      // would silently lose the stub from its second test onwards. Fix it when one does.
       vi.restoreAllMocks();
       vi.unstubAllEnvs();
     }

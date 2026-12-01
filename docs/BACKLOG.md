@@ -892,6 +892,29 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     abandoned counter query cannot retain its pooled connection. Needs a run to see what a cap would do to
     `db:audit` and `db:check`, which share that pool.
 
+- [x] **PF-102 — The stand-in runner ran `beforeAll` before every test** · Module 0 (platform) ·
+  branch `m5-sprint-closeout` · Depends on: —
+  - Found while checking why `prd-data` (2/7) and `agent-runs-data` (6/8) failed under
+    `scripts/run-ts.mjs` while both are green in CI. `beforeAll` was pushed onto the same list as
+    `beforeEach`, and `afterAll` onto `afterEach`, so a PGlite suite built a **fresh empty database
+    before every test and closed it after**. The first test wrote a PRD draft and passed; the second
+    looked for it in a database that had been created a moment earlier.
+  - **Fix:** the hooks keep sharing the per-test lists, so each keeps the scope it was registered in,
+    and two sets mark the ones that run once — before the first, and after the last, test carrying
+    them. `tests/unit/tooling/hook-lifecycle.test.ts` is the regression test; it is near-tautological
+    under vitest, which is the point — it guards the stand-in runner.
+  - **Effect:** every PGlite suite now runs in this environment — 126 tests across 12 files, all
+    green, including the real row-level-security suites. The 13 files using `beforeAll` were each
+    re-run to confirm nothing depended on the old behaviour.
+  - No false greens came of the bug: re-running setup makes tests *more* isolated, so a suite
+    depending on earlier state failed loudly rather than passing wrongly.
+  - **Left:** `vi.mock` is still unshimmed, so `api-keys-data`, `rate-limit-data` and
+    `integration/api/rate-limit` cannot start here. Faithful `vi.mock` needs transform-time hoisting
+    (plain ESM evaluates imports before the call runs), which is more machinery than it is worth
+    today — those three stay CI-only. One known divergence is recorded in the shim: it clears env
+    stubs after each test, where vitest leaves them standing.
+  - **Done when:** the hook-lifecycle test passes, and the suites that exposed the bug do too. ✅
+
 ## Later (not scheduled)
 
 - Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·
