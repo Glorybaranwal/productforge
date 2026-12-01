@@ -1067,3 +1067,40 @@ already makes deliberately, and for the same reason. `displayName` in `src/lib/s
 deriving it; the migration's SQL repeats that rule once, for the backfill only. A member with no name recorded —
 one who has left, or whom RLS hides from the viewer — falls back to the short id.
 
+### ADR-044 — The Jira export's problem is the field mapping, not the file (PF-050, PF-054)
+
+**Context:** the Jira CSV export was built, checked against Atlassian's documented rules by
+`tests/helpers/jira-csv-check.ts`, and shipped unverified for eleven days because nobody had imported
+it into a real Jira. PF-054 added a two-step split on the premise that a single file cannot link
+stories to epics. On 30 Nov the export was finally imported into a company-managed Jira Cloud test
+project.
+
+**What happened:** Jira's validator read the file (`Validation passed`, 29 rows) and imported all 29
+work items with no errors. Descriptions, acceptance criteria, the `Source: …` trace line, labels,
+priorities and story points all survived, and our seconds map onto Jira's **Original Estimate (in
+seconds)** — 21600 arrived as `6h`. **But the import was flat**: no epic→story or story→sub-task
+links anywhere.
+
+**The cause was the field mapping, not the export — and not even the guide.** I had mapped Parent to
+Jira's `Parent ID`. `components/exports/import-guide.tsx` already said `Parent → Parent`; I deviated
+from our own instructions. Jira offers both names and accepts either without complaint, and only one
+builds anything. Re-run with `Work item Id`, `Parent` and `Work type`, a 3-row probe produced epic →
+story → sub-task correctly. Two field names in the guide were stale — Jira now calls them `Work item
+Id` and `Work type` — and are fixed, but its substance was right.
+
+**Decision:** the export is correct as it stands and needs no change to its columns. The guide now
+names the current field names and warns that `Parent ID` and `Issue ID` are accepted and link
+nothing. The better fix, when someone wants it, is the configuration file the wizard offers to save:
+shipped beside the CSV, the mapping arrives with the file instead of as instructions a person has to
+follow correctly — which, as this ADR records, I did not.
+
+**PF-054's split stays, as a fallback rather than the default.** Its premise holds for other sites
+and for team-managed projects, where the link cannot be made by CSV at all, and JRACLOUD-92272 is
+still open. But on a company-managed project with the right mapping, one file does the whole job, so
+documenting the split as the normal route would hand every user two requests to solve a problem most
+of them do not have.
+
+**Consequences:** PF-050 closes. The export's own help text and `docs/` should carry the three
+mappings. Nobody should conclude from an earlier flat import that Jira drops parents — that was a
+mis-mapping, and this ADR exists so the next person reads the cause rather than repeating it.
+
