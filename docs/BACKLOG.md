@@ -337,6 +337,13 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     does not demand that every story end approved.
   - **Never executed.** Playwright cannot run in Claude's environment (no browser binaries, no network to
     fetch them), so `pnpm test:e2e` on the developer's Mac is their first run.
+  - *2026-12-01, later still:* two of the specs could have passed **vacuously**, and the way that surfaced is
+    worth recording. A live check of their assertions was run against the demo server, and the server flipped
+    back to Postgres mode mid-run, so every fetch came back unauthorised — yet the check still reported
+    `withStory === required: true`, because `undefined === undefined` is true. The same shape was in the spec:
+    `expect(trace.coverage.withStory).toBe(trace.coverage.required)` passes against a response with no coverage
+    at all, and `for (const story of approved)` in the export spec is a no-op when nothing is approved. Both now
+    assert a real count first. A test that cannot fail is worse than no test, because it reports safety.
   - *Static check, since the specs cannot be run:* every button label and banner the specs select on was
     grepped against `components/` and `app/`. Twelve matched. Two did not, and both were worth the look —
     `Edit as version 2` is built as `Edit as version ${version + 1}` (fine, Playwright's name option matches
