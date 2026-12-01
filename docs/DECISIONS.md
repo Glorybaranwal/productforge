@@ -1100,10 +1100,13 @@ becomes invisible rather than an error. It waits briefly for the row to appear, 
 before it inserts; if it never appears the winner died in that gap, and the loser finishes the job under the id
 already on record, so the key keeps the promise it made.
 
-**Why not for all four callers:** the backlog pipeline's result is three runs under a composite id, and a change
-proposal's id comes from the insert, so neither can name its id before doing the work. Reserving those needs a
-record with no result yet — a nullable `result_id` and a migration — so they keep the old behaviour for now
-(PF-105). Discovery and the PRD are the two Generate buttons a person actually double-clicks.
+**All four callers, in the end (PF-105):** the first reading was that the backlog pipeline and change proposals
+needed a record with no result yet — a nullable `result_id` and a migration — because neither can name its id
+before doing the work. That was wrong, and checking cost less than building it would have: a change row already
+takes a caller-supplied `id`, and the pipeline can reserve one run id per stage it *may* run, since `load`
+already drops ids with no row behind them. `makeId` lets a caller say how its reservation id is built; the
+pipeline joins three. The pipeline's `load` returns null until a run exists, because "nothing yet" and "nothing
+to do" must not look alike to a caller that is waiting.
 
 **Also:** the in-memory store now refuses a duplicate `agent_runs.id`, which the primary key has always refused
 in Postgres. Without that, a race the database would stop passed its tests on the memory driver — the store has

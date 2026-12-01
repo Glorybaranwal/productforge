@@ -65,8 +65,10 @@ export async function withReservedIdempotency<T extends { id: string }>(
   key: string | null,
   work: (reservedId: string) => Promise<T>,
   load: (id: string) => Promise<T | null>,
+  /** How the reserved id is built. A pipeline reserves one id per stage it may run. */
+  makeId: () => string = newId,
 ): Promise<{ result: T; replayed: boolean }> {
-  if (!key) return { result: await work(newId()), replayed: false };
+  if (!key) return { result: await work(makeId()), replayed: false };
 
   const recorded = await agentRunRepository.findIdempotent(ctx, scope, key);
   if (recorded) {
@@ -78,7 +80,7 @@ export async function withReservedIdempotency<T extends { id: string }>(
       : { result: await work(recorded.resultId), replayed: false };
   }
 
-  const reservedId = newId();
+  const reservedId = makeId();
   const won = await agentRunRepository.saveIdempotent(ctx, {
     workspaceId: ctx.workspace.id,
     scope,

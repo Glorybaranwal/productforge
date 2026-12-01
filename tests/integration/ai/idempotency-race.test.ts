@@ -12,7 +12,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { setLLMClient } from "@/src/ai/llm-client";
 import { transact } from "@/src/db/store";
 import { createProject } from "@/src/modules/projects/service";
-import { runDiscovery } from "@/src/modules/requirements/discovery-service";
+import { approvePrd, generatePrd, getPrdState } from "@/src/modules/prd/service";
+import { proposeChange } from "@/src/modules/impact/service";
+import {
+  confirmRequirements,
+  getDiscoveryState,
+  runDiscovery,
+} from "@/src/modules/requirements/discovery-service";
+import { resolveQuestion } from "@/src/modules/requirements/service";
+import { generateBacklog } from "@/src/modules/stories/service";
+import { transact as storeTransact } from "@/src/db/store";
 import { addSource } from "@/src/modules/sources/service";
 import type { WorkspaceContext } from "@/src/modules/workspaces/schema";
 import { BRIEF } from "@/tests/helpers/discovery";
@@ -23,6 +32,18 @@ let projectId: string;
 
 const runCount = () => transact((state) => state.agentRuns.length);
 const keyCount = () => transact((state) => state.idempotencyKeys.length);
+const storyCount = () => storeTransact((state) => state.stories.length);
+const changeCount = () => storeTransact((state) => state.changes.length);
+
+/** Gate 1, then Gate 2: what the backlog pipeline needs before it will do anything. */
+async function throughGate2() {
+  await runDiscovery(ctx, projectId, null);
+  for (const q of (await getDiscoveryState(ctx, projectId)).questions)
+    await resolveQuestion(ctx, q.id, { state: "skipped" });
+  await confirmRequirements(ctx, projectId);
+  await generatePrd(ctx, projectId, null);
+  await approvePrd(ctx, (await getPrdState(ctx, projectId)).versions[0]!.id);
+}
 
 beforeEach(async () => {
   resetDb();
@@ -55,5 +76,48 @@ describe("PF-104: one key, one run (CLAUDE.md §8)", () => {
     expect(await runCount()).toBe(1);
     expect(b.run.id).toBe(a.run.id);
     expect(await keyCount()).toBe(1);
+  });
+
+  it("ATTACK — the backlog pipeline, the most expensive button, double-clicked", async () => {
+    await throughGate2();
+    const before = await runCount();
+    const [a, b] = await Promise.all([
+      generateBacklog(ctx, projectId, "double-click-backlog"),
+      generateBacklog(ctx, projectId, "double-click-backlog"),
+    ]);
+    // Three stages at most, once — not six.
+    expect((await runCount()) - before).toBeLessThanOrEqual(3);
+    expect(b.runs.map((r) => r.id)).toEqual(a.runs.map((r) => r.id));
+    expect(await keyCount()).toBe(1);
+  });
+
+  it("ATTACK — two change proposals under one key make one change", async () => {
+    await runDiscovery(ctx, projectId, null);
+    for (const q of (await getDiscoveryState(ctx, projectId)).questions)
+      await resolveQuestion(ctx, q.id, { state: "skipped" });
+    await confirmRequirements(ctx, projectId);
+    const proposal = {
+      kind: "add" as const,
+      text: "The dashboard must export a monthly summary",
+      type: "functional" as const,
+      evidence: "ASSUMPTION" as const,
+      reason: "Asked for in review",
+    };
+    const [a, b] = await Promise.all([
+      proposeChange(ctx, projectId, proposal, "double-click-change"),
+      proposeChange(ctx, projectId, proposal, "double-click-change"),
+    ]);
+    expect(await changeCount()).toBe(1);
+    expect(b.changeId).toBe(a.changeId);
+  });
+
+  it("control — the backlog generated once still only happened once on a replay", async () => {
+    await throughGate2();
+    const first = await generateBacklog(ctx, projectId, "once");
+    const stories = await storyCount();
+    const again = await generateBacklog(ctx, projectId, "once");
+    expect(again.replayed).toBe(true);
+    expect(again.runs.map((r) => r.id)).toEqual(first.runs.map((r) => r.id));
+    expect(await storyCount()).toBe(stories);
   });
 });

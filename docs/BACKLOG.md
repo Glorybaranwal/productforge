@@ -749,12 +749,19 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     Postgres. Without it the race passed on the memory driver — a stand-in that is laxer than the real thing
     makes its tests prove less than they look like they prove.
 
-- [ ] **PF-105 — Reserve idempotency for the backlog pipeline and change proposals** · AI Core · Depends on: PF-104
-  - Those two cannot name their result id before doing the work: the pipeline's is three run ids joined, and a
-    change proposal's comes from the insert. Reserving them needs a record with no result yet — `result_id`
-    nullable, a migration, and a rule for a reservation whose work never finished.
-  - The backlog generate is the most expensive button in the product (three runs), so this is worth doing.
-  - **Done when:** the same race test passes for `generateBacklog` and `proposeChange`.
+- [x] **PF-105 — Reserve idempotency for the backlog pipeline and change proposals** · AI Core ·
+  branch `m3-provenance` · Depends on: PF-104
+  - PF-104 assumed these needed a nullable `result_id` and a migration, because neither can name its result
+    id before doing the work. Checking rather than assuming found a cheaper route: `RequirementChange` already
+    takes a caller-supplied `id`, and the pipeline can reserve one run id per stage it *may* run, because
+    `load` already drops ids with no row behind them — a stage that never runs costs nothing.
+  - So `withReservedIdempotency` gained a `makeId` hook. The pipeline reserves three ids and joins them, the
+    change proposal reserves the id its row will be inserted with. No migration.
+  - One care point: the pipeline's `load` now returns **null** until a run exists, rather than an empty
+    result. Telling "nothing yet" from "nothing to do" is what lets a loser wait instead of reporting that
+    nothing happened. A pipeline with no stage to run is a no-op, so repeating that costs nothing.
+  - Red-checked: both new cases fail against the old code and pass against the new.
+  - **Done when:** the race test passes for `generateBacklog` and `proposeChange`. ✅
 
 ## Later (not scheduled)
 
