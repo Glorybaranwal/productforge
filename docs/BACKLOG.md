@@ -787,6 +787,24 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     left of the 500 ms is database round-trips, five of them, which PF-064 can measure for real.
   - **Done when:** a 200-story matrix builds and growth is no worse than linear. ✅
 
+- [x] **PF-108 — Check the security headers against a running server** · M0 Platform ·
+  branch `m3-provenance` · Depends on: —
+  - SEC-18 and PF-019 had only ever been asserted in-process. The dev server was running on the developer's
+    Mac and the browser pane could reach it, so the headers were read off a real response for the first time.
+  - **Measured on `GET /login`:** a CSP carrying a per-request nonce with `strict-dynamic`, `object-src 'none'`,
+    `base-uri 'self'`, `frame-ancestors 'none'`; `X-Frame-Options: DENY`; `X-Content-Type-Options: nosniff`;
+    `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Policy`; `Cross-Origin-Opener-Policy`.
+    Three loads gave three different nonces, so PF-019's nonce is genuinely per request and not a constant
+    that merely looks like one.
+  - **Two things that look like gaps and are not:** `script-src` carried `'unsafe-eval'` and there was no HSTS.
+    Both are dev-only by construction — `src/lib/csp.ts` adds `'unsafe-eval'` and `ws: wss:` only when
+    `NODE_ENV !== "production"`, and `next.config.ts` adds
+    `Strict-Transport-Security: max-age=63072000; includeSubDomains` only when it is. Checking the code rather
+    than reporting the live response was the difference between a finding and a false alarm.
+  - **Left for SEC-18:** the same read against the production URL, which is what the row asks for and what only
+    the deploy can give. `preload` is deliberately absent from HSTS — it is a one-way door.
+  - **Done when:** the headers are read from a real response and every absence is explained. ✅
+
 ## Later (not scheduled)
 
 - Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·
