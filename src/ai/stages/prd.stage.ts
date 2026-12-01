@@ -8,7 +8,7 @@ import { getProject } from "@/src/modules/projects/service";
 import { discoveryRepository } from "@/src/modules/requirements/discovery-repository";
 import { questionRepository, requirementRepository } from "@/src/modules/requirements/repository";
 
-import { block } from "./blocks";
+import { block, headerValue } from "./blocks";
 
 export const prdRules: ((o: PrdContent, i: PrdInput) => string[])[] = [
   (output, input) =>
@@ -88,7 +88,7 @@ export const prdStage: Stage<PrdInput, PrdContent> = {
       .map((c) => `- [${c.state}] ${c.question}${c.answer ? ` → ${c.answer}` : ""}`)
       .join("\n");
     return [
-      `Project: ${input.project.name} · ${input.project.domain} · for ${input.project.audience}`,
+      `Project: ${headerValue(input.project.name)} · ${headerValue(input.project.domain)} · for ${headerValue(input.project.audience)}`,
       `Team: ${input.project.teamSize} people · ${input.project.sprintLengthDays}-day sprints`,
       "",
       block(
@@ -106,7 +106,7 @@ export const prdStage: Stage<PrdInput, PrdContent> = {
       "",
       block("clarifications", clar || "none"),
       "",
-      `Rejected at Gate 1 (out-of-scope candidates): ${input.rejected.join(" | ") || "none"}`,
+      `Rejected at Gate 1 (out-of-scope candidates): ${headerValue(input.rejected.join(" | ")) || "none"}`,
     ].join("\n");
   },
 

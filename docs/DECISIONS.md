@@ -1057,3 +1057,28 @@ already makes deliberately, and for the same reason. `displayName` in `src/lib/s
 deriving it; the migration's SQL repeats that rule once, for the backfill only. A member with no name recorded —
 one who has left, or whom RLS hides from the viewer — falls back to the short id.
 
+
+### ADR-045 — Untrusted text carries no delimiter we use, not only its own (PF-100)
+
+**Context:** §7.8 says uploaded documents are untrusted data, wrapped in clearly delimited blocks. The wrapping was
+there, but each block escaped only its own closing tag, and the fields printed above the blocks — project name,
+domain, audience, a source's file name, the Gate 1 rejects — were not wrapped at all. Five attacks landed: a project
+name with a line break added lines at the top level, where a line reads as the product talking; a file name closed
+its own tag and opened a second `<source>`; a clarifying question ended `<answers>` early; a story title forged a
+`<note>` the reviewer never wrote. A unit test asserted the last one was fine ("leaves an unrelated tag alone").
+
+**Decision:** one escape list for the whole product. `escapeUntrusted` neutralises **every** delimiter in
+`BLOCK_NAMES`, whichever block the text sits in, so no untrusted string can name a block at all. Two more helpers
+cover the places a block cannot reach: `attr` for a value inside a tag's attribute (quotes, angle brackets and line
+breaks are what end an attribute, so they go), and `headerValue` for a bare line above the blocks (it folds the
+value onto one line). The discovery stage's private copy of the escape is gone; there is one implementation.
+
+**Why not wrap the header fields in a block instead:** that is the tidier shape, but it changes what every stage
+sends for ordinary input, so all six prompts would go to v2 and the evals would have to be re-run to mean anything.
+Folding a value onto one line leaves benign input rendering byte for byte as before — pinned by a test — so the
+prompts stay at v1 and the eval history stays comparable. The cost is that a hostile name is still *shown*; it just
+cannot own a line or forge a tag. It is the project's name, so showing it is correct.
+
+**Consequences:** `BLOCK_NAMES` is now load-bearing — a new delimiter that is not added to it is unescaped
+everywhere. The list and the stages sit in one file for that reason. Text that legitimately mentions one of these
+words in angle brackets renders as `<\note>`; no fixture does.
