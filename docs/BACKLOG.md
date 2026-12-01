@@ -379,8 +379,18 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     Vercel's Production environment, production callback in Supabase redirect URLs as `https://<host>/auth/callback?**` (set by hand, not the
     Vercel integration), remove
     `git.deploymentEnabled.main = false` from `vercel.json`, branch protection on `main` (ADR-025).
-- [ ] **PF-065 — README + demo** · Depends on: PF-064
+- [~] **PF-065 — README + demo** · Depends on: PF-064
   - README with screenshots, architecture diagram, eval results; 3–5 min demo script and recording.
+  - *2026-12-01:* **done — the demo script and the diagrams.** `docs/DEMO.md` is a four-minute walkthrough
+    written from the hand-walk of the same day, so it carries the numbers a correct run produces (12
+    requirements, then 15 after answers; 9 stories across 5 epics; 100% traceability; sprint 1 at 25/25; a
+    272-line CSV) — which is what lets someone tell a wrong run from a slow one. It ends with a table of the
+    things that look broken and are not, including the first-visit compile pause that fooled me.
+  - The README gained two Mermaid diagrams: the three gates, and the layer rule that the model is only ever
+    called from the server. **Unrendered here** — Mermaid cannot be rendered in this environment — so they are
+    worth one look on GitHub.
+  - **Left:** screenshots and the recording, which need the app running in demo mode (it was restarted in
+    Postgres mode, which asks for sign-in), and the eval results, which need PF-063's model run.
 - [ ] **PF-066 — Major dependency upgrades** · Depends on: PF-016
   - vitest 4 → 5, postgres (driver) 3 → 4, @vitejs/plugin-react 5 → 6: Dependabot skips majors (ADR-025), so each is
     upgraded on its own branch, with release notes read and CI green.
