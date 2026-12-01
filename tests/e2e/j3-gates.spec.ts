@@ -25,7 +25,7 @@ test.describe("J3 · clarify, then Gate 1", () => {
 
     await resolveAllQuestions(page);
     await page.getByRole("button", { name: "Re-run with answers" }).click();
-    await expect(page.getByText(/answers not applied yet/)).toHaveCount(0, { timeout: 60_000 });
+    await expect(page.getByText(/not applied yet/)).toHaveCount(0, { timeout: 60_000 });
 
     // What the answers were for: the second run knows more than the first.
     expect(await countRequirements()).toBeGreaterThanOrEqual(firstRun);
