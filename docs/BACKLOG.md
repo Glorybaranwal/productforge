@@ -775,6 +775,18 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     so a failure leaves nothing poisoned behind it.
   - **Done when:** 5 cases pass with their controls. ✅
 
+- [x] **PF-107 — Measure the traceability matrix at size** · M6 Intelligence · branch `m3-provenance` ·
+  Depends on: —
+  - The Performance sheet's "Traceability query (200 stories) ≤ 500 ms" had sat unmeasured since it was
+    written, and 16 of its 17 rows still do. `tests/integration/traceability/scale.test.ts` clones the seeded
+    backlog to 50 and then 200 stories and times the real `getTraceability`.
+  - **Measured: 2.6 ms at 50 stories, 11.1 ms at 200 — a 4.2x cost for 4x the data, so linear.** The test
+    asserts the ratio, not the milliseconds: shape travels between machines, absolute times do not.
+  - **What that settles:** the matrix itself is not the risk. `loadBacklog` issues a fixed five reads whatever
+    the backlog's size and then runs a pure function over the result, so nothing here scans per story. What is
+    left of the 500 ms is database round-trips, five of them, which PF-064 can measure for real.
+  - **Done when:** a 200-story matrix builds and growth is no worse than linear. ✅
+
 ## Later (not scheduled)
 
 - Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·
