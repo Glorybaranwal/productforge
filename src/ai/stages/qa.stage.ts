@@ -12,7 +12,7 @@ import { backlogRepository } from "@/src/modules/stories/repository";
 import type { Story } from "@/src/modules/stories/schema";
 import { loadBacklog, requireGate2, type BacklogContext } from "@/src/modules/stories/state";
 
-import { block } from "./blocks";
+import { block, headerValue } from "./blocks";
 
 export type ChildStageOptions = { storyIds?: string[]; note?: string };
 
@@ -113,7 +113,7 @@ export function qaStage(options: ChildStageOptions = {}): Stage<QaInput, QaOutpu
 
     renderPrompt(input) {
       return [
-        `Project: ${input.project.name} · ${input.project.domain} · for ${input.project.audience}`,
+        `Project: ${headerValue(input.project.name)} · ${headerValue(input.project.domain)} · for ${headerValue(input.project.audience)}`,
         "",
         block("stories", renderStories(input.stories)),
         ...(input.note ? ["", block("note", input.note)] : []),

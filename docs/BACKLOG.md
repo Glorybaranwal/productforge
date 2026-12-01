@@ -1063,6 +1063,18 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Done when:** the headers are read from a real response and every absence is explained. ✅
 
 
+- [x] **PF-100 — Attack the untrusted-data boundary** · AI Core (prompts) · branch `m1-prompt-injection` ·
+  Depends on: —
+  - CLAUDE.md §7.8 had never been attacked. Six attacks drive the real `renderPrompt` of the discovery, PRD and
+    QA stages; five landed (`tests/integration/ai/prompt-injection.test.ts`).
+  - **Found and fixed:** a project name with a line break added top-level lines in all six stages; a source's
+    file name closed its tag and opened a second `<source>`; a clarifying question closed `<answers>` early; a
+    story title forged a `<note>` the reviewer never wrote; the PRD's Gate 1 rejects were printed outside every
+    block. One escape list now covers every delimiter, plus `attr` and `headerValue` (ADR-045).
+  - A unit test asserted the forged-note hole was intended behaviour ("leaves an unrelated tag alone"); reversed.
+  - **Done when:** the six attacks pass, benign input renders byte for byte as before (pinned, so the evals stay
+    comparable and the prompts stay at v1), `tsc` and `eslint` clean. ✅
+
 ## Later (not scheduled)
 
 - Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·

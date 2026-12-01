@@ -14,7 +14,7 @@ import { backlogRepository } from "@/src/modules/stories/repository";
 import { formatCode, nextNumber, type Epic, type Story } from "@/src/modules/stories/schema";
 import { linkedBy, loadBacklog, requireGate2, requiredCodes } from "@/src/modules/stories/state";
 
-import { block } from "./blocks";
+import { block, headerValue } from "./blocks";
 
 export type StoryStageOptions = { targetId?: string; note?: string };
 
@@ -167,7 +167,7 @@ export function storyStage(options: StoryStageOptions = {}): Stage<StoryInput, S
         .map((s) => `${s.code} (${s.epicCode}) ${s.title} → ${s.requirementCodes.join(", ")}`)
         .join("\n");
       return [
-        `Project: ${input.project.name} · ${input.project.domain} · for ${input.project.audience}`,
+        `Project: ${headerValue(input.project.name)} · ${headerValue(input.project.domain)} · for ${headerValue(input.project.audience)}`,
         `Team: ${input.project.teamSize} people · ${input.project.sprintLengthDays}-day sprints`,
         "",
         block(
