@@ -51,6 +51,13 @@ export function planSprints(
     pinned: Map<string, number>;
     /** Codes of stories that exist but can't be planned (drafts, rejected). */
     unplannable: Set<string>;
+    /**
+     * Stories already recorded in a closed sprint: code → that sprint. They stay exactly where
+     * they are, and they still count as placed, so a story that depends on one is free to plan.
+     */
+    delivered?: Map<string, number>;
+    /** Closed sprint numbers. Nothing is ever allocated into one (PF-055). */
+    closed?: Set<number>;
   },
 ): PlanResult {
   const byCode = new Map(stories.map((s) => [s.code, s]));
@@ -75,10 +82,26 @@ export function planSprints(
     }
   }
 
-  // 2. Pinned stories stay put.
+  // 2a. A closed sprint is the record of what the team delivered, so its stories are fixed.
+  const delivered = options.delivered ?? new Map<string, number>();
+  const closed = options.closed ?? new Set<number>();
+  for (const s of stories) {
+    const sprint = delivered.get(s.code);
+    if (sprint !== undefined && !blocked.has(s.code)) add(s, sprint, `Closed in sprint ${sprint}`);
+  }
+
+  // 2b. Pinned stories stay put.
   for (const s of stories) {
     const sprint = options.pinned.get(s.code);
-    if (sprint !== undefined && !blocked.has(s.code)) add(s, sprint, "Placed by hand");
+    // A pin naming a closed sprint is not honoured: that sprint's contents are settled, so the
+    // story is planned into an open one instead.
+    if (
+      sprint !== undefined &&
+      !blocked.has(s.code) &&
+      !sprintOf.has(s.code) &&
+      !closed.has(sprint)
+    )
+      add(s, sprint, "Placed by hand");
   }
 
   // 3. Everything else, in dependency order, by priority, filling each sprint.
@@ -130,8 +153,13 @@ export function planSprints(
   };
   let remaining = stories.filter((s) => !blocked.has(s.code) && !sprintOf.has(s.code));
 
-  const lastPin = Math.max(0, ...options.pinned.values());
+  const lastPin = Math.max(
+    0,
+    ...[...options.pinned.values()].filter((n) => !closed.has(n)),
+    ...delivered.values(),
+  );
   for (let sprint = 1; remaining.length > 0 && sprint <= 200; sprint++) {
+    if (closed.has(sprint)) continue; // history: already closed, so it takes nothing new
     // Ready: every dependency already placed in this sprint or earlier.
     const readyNow = () =>
       remaining

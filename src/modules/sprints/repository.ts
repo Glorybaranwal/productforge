@@ -22,6 +22,20 @@ export interface SprintRepository {
     sprints: Sprint[],
     items: SprintItem[],
   ): Promise<void>;
+  /**
+   * The close-out's write (PF-091). Replaces the plan only if `guard.sprintId` is still open and
+   * exactly `guard.expectClosed` sprints are closed; returns false otherwise, so the caller can
+   * report a conflict instead of overwriting another close. The check and the write are one
+   * transaction: `closeSprint` computes from a snapshot, and two closes landing on the same
+   * project would otherwise each discard the other's record.
+   */
+  replacePlanOnClose(
+    scope: WorkspaceScope,
+    projectId: string,
+    guard: { sprintId: string; expectClosed: number[] },
+    sprints: Sprint[],
+    items: SprintItem[],
+  ): Promise<boolean>;
   /** Moves one story (pinned) into a sprint, or out of the plan when `sprint` is null. */
   moveStory(
     scope: WorkspaceScope,
@@ -42,6 +56,7 @@ export const sprintRepository: SprintRepository = {
   load: (...a) => pick().load(...a),
   saveSettings: (...a) => pick().saveSettings(...a),
   replacePlan: (...a) => pick().replacePlan(...a),
+  replacePlanOnClose: (...a) => pick().replacePlanOnClose(...a),
   moveStory: (...a) => pick().moveStory(...a),
   findSprint: (...a) => pick().findSprint(...a),
   updateSprint: (...a) => pick().updateSprint(...a),

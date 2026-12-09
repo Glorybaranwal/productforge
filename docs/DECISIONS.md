@@ -1067,6 +1067,166 @@ already makes deliberately, and for the same reason. `displayName` in `src/lib/s
 deriving it; the migration's SQL repeats that rule once, for the backfill only. A member with no name recorded —
 one who has left, or whom RLS hides from the viewer — falls back to the short id.
 
+### ADR-040 — A closed sprint is a record, not a plan (PF-055)
+
+**Context:** closing a sprint writes `completed_points` — the measurement the whole feature exists to produce, and
+the input to every later velocity suggestion. Nothing else in the planner knew a sprint could be closed, so every
+path that rewrites the plan rewrote history with it: `planProjectSprints` rebuilds *all* items from the planner's
+placements, `moveStoryToSprint` moves a story anywhere, and the board flagged closed sprints for being over
+capacity. The recorded number would then describe a set of stories that had since moved away, with nothing
+anywhere saying so.
+
+**Options:**
+
+- *Recompute `completedPoints` from the sprint's current contents.* Then closing records nothing: the number would
+  follow whatever the plan looked like later, so a re-plan after the sprint ended would rewrite what the team
+  delivered.
+- *Snapshot each close into a separate table.* Honest, and the orthodox answer, but it duplicates rows nothing
+  would ever reconcile, and the live board would still show history being shuffled.
+- *Make closed sprints immutable.* Chosen.
+
+**Decision:** a closed sprint takes nothing new and gives nothing up. `planSprints` gains `closed` (never allocate
+into these) and `delivered` (code → its closed sprint). Delivered stories are placed there and count as placed, so a
+story that depends on one is still free to plan, and a pin naming a closed sprint is **not** honoured — it is
+planned into an open sprint instead. A re-plan carries closed rows over verbatim, positions and reasons included.
+`moveStoryToSprint` refuses when either end is closed: taking a story out would contradict the points that sprint
+recorded, and putting one in would claim work the team never did. The board stops warning about closed sprints,
+which only ever asked the team to fix a sprint that was already over.
+
+**The velocity rule is one pure function**, `velocityFor(sprints, teamSize, sprintLengthDays)`, which the board
+computes from rows it has already loaded and `velocitySuggestion` delegates to. It previously lived only inside
+`velocitySuggestion`, which nothing imported — so the UI showed the starting guess for ever, however many sprints
+had been closed. One function, two callers, no second query.
+
+**Nothing is ticked by default in the close panel.** Delivery is not a status this app tracks — DRAFT / APPROVED /
+REJECTED is about authorship — so the PM's ticks are the only evidence velocity is ever built from. A default of
+"all done" would inflate the measurement the first time anyone closed a sprint in a hurry, and an inflated velocity
+is worse than the guess it replaced, because it looks earned.
+
+**Consequences:** a mistaken close cannot be undone through the UI. There is no re-open, and adding one means
+deciding what happens to the stories already carried away, so it waits until someone asks for it. Capacity and goal
+edits stop working on a closed sprint, which is the point. A closed sprint still occupies its place in the calendar
+forecast — that span is wall-clock, and a sprint that happened is part of it.
+
+### ADR-041 — The close-out's guard travels with its write (PF-091)
+
+**Context:** `closeSprint` read the sprint, checked `closedAt`, loaded the backlog and the plan,
+worked out what was finished and what carried over, and then wrote the whole plan back through
+`replacePlan`. The check and the write were separate transactions, and the write replaces *every*
+sprint and placement in the project. Attacking it showed what that costs: two closes of the same
+sprint both passed the guard and both wrote, so the surviving row carried call B's
+`completed_points` while a story call A had recorded as delivered had been carried out to the next
+sprint. Two closes of *different* sprints in one project were worse — neither guard fired at all,
+and the later write simply discarded the earlier close. The sprint's contents matched neither call,
+and nothing anywhere said so. `completed_points` is the only input to measured velocity, so a
+corrupted close quietly corrupts every forecast after it.
+
+**Options:**
+
+- *Take the check into the service and hold a lock there.* The service layer has no lock to hold
+  that both backends share, and inventing one in `src/lib` would put transaction semantics outside
+  the repository, which is the one place allowed to know them.
+- *Write only the rows that changed, instead of the whole plan.* A smaller blast radius, and the
+  honest long-term answer, but it rewrites how every plan write works — `replacePlan` and the
+  planner both assume the plan is replaced wholesale — to fix a bug in one of them.
+- *Carry the precondition into the write.* Chosen.
+
+**Decision:** `replacePlanOnClose(scope, projectId, guard, sprints, items)` applies the plan only if
+`guard.sprintId` is still open **and** exactly `guard.expectClosed` sprints are closed, returning
+false otherwise. `closeSprint` reads that expected set from the same snapshot it computed from, so
+anything that closed in between is detected, not overwritten. The demo store re-checks inside
+`transact`, which is serialised on one queue; Postgres takes the same project row lock `moveStory`
+already takes, then re-reads before deleting. A caller that loses gets a 409 naming the reason
+rather than a silent half-write.
+
+**Two smaller findings from the same pass, fixed with it.** The validation error named every code
+that was not in the sprint, so 10 000 codes produced an 89 KB message — an attacker-chosen request
+size amplified into the response. `doneStoryCodes` is now capped at 500 (a sprint holds tens) and
+the message names ten and counts the rest. And `measuredVelocity` clamped its average up to 1, so a
+sprint that delivered nothing reported a *measured* velocity of one point, which would then become
+the capacity of every sprint planned afterwards and admit nothing. It now returns the true average,
+zero included, and `velocityFor` treats a window that delivered nothing as no measurement at all and
+keeps ADR-017's starting rule. Zero is an honest measurement of delivery and a useless estimate of
+capacity; the two are not the same number.
+
+**Consequences:** closing is now a compare-and-set, so a client that holds a stale board gets a
+conflict instead of a merge — correct, and the board reloads on the error. The guard compares the
+*set* of closed sprints, so any concurrent close in the project loses, not only one touching the
+same sprint; that is stricter than strictly necessary and is the safe direction. The Postgres
+implementation has not been executed: `tests/integration/sprints/close-out-attacks.test.ts` runs on
+the demo store, and the pg path is checked by types and by the lock it borrows, which is why
+PF-060's E2E pass still matters.
+
+### ADR-042 — A key may do the work; a person makes the decision (PF-095)
+
+**Context:** PF-083 gave the app API keys, and `refuseApiKeyApproval` keeps a key out of the four
+gates: confirming requirements, approving a PRD, approving stories, approving a change request. The
+impact module's *follow-up* steps were never given the same guard. `markReviewed` clears the "Needs
+review" flag a requirement change raises on a story or the PRD, and a `write` key could call it
+through `POST /api/changes/:id/reviews` — `currentContext()` hands the route a key context whenever
+the header is present. Those flags are the only thing standing between a requirement that moved and
+a sprint that still contains the story built from the old one, and the entry a key wrote recorded
+`reviewedBy` with the key's own name, so the audit trail read as though a person had signed off.
+
+**Decision:** `markReviewed` refuses a key. Marking an item reviewed is not bookkeeping about the
+work — it *is* the confirmation that a person looked, which is what the guard's own message
+already claimed ("API keys can't approve or confirm; a person must do this").
+
+**`discardChange` refuses a key too**, and this half is a judgement call rather than a plain bug
+fix. Approving and discarding are the two halves of one decision on a change request. Guarding only
+approval would let a key make a proposed change vanish before any person saw it — the same rule
+defeated by the other route. A script that wants to withdraw its own proposal can be given one; a
+blanket ability to discard anyone's cannot.
+
+**What a key may still do:** propose a change. That only creates work for a person, which is the
+point of having keys at all, and the test for this holds that line explicitly so a later tightening
+has to be deliberate.
+
+**Consequences:** a service-to-service integration that cleared review flags as part of a sync will
+now get a 403, which is the correct break — that integration was signing off on a human's behalf.
+Nothing else about keys changes, and `proposeChange` is untouched.
+
+### ADR-043 — Duplicate detection waits for embeddings; the deterministic version measured too close to call (PF-099)
+
+**Context:** duplicate-story detection is planned with pgvector embeddings and parked under "Later".
+This environment cannot install pgvector or spend embedding calls, and the repo's own philosophy is
+rules-first (the QA module: "rules first, model only if needed"), so the cheap half was worth
+trying: two stories written from one requirement in different words should share most of their
+vocabulary. It was built, measured against the demo project, and **not shipped**.
+
+**What the measurements said**, scoring token-set overlap over title + iWant + soThat:
+
+- Plain overlap scored **US-004 "View transactions" against US-005 "Filter transactions" at 0.75** —
+  two genuinely different stories, the highest pair in the project.
+- Weighting each term by how rare it is in the project (so "transaction" in a transaction dashboard
+  counts for little) brought that pair down to **0.60** — still above any threshold that would catch
+  anything.
+- A planted near-duplicate, "Export reports" beside the existing "Download reports" and sharing its
+  requirement, scored **below 0.25 and was missed entirely**.
+- On titles alone the ranking came out right — the planted pair first — but with a margin of
+  **0.25 against 0.18**. Nothing can be thresholded reliably on 0.07.
+
+**Why, and it is not a tuning problem.** The generated stories reuse phrasing: US-004 and US-005
+have byte-identical `soThat` text ("I can find what I need without scrolling through everything").
+Full-text overlap therefore measures the generator's boilerplate rather than the story's meaning.
+Meanwhile a real paraphrase — "download" against "export" — shares no tokens at all. Those two
+failures pull in opposite directions, so no threshold, weighting or stopword list fixes both: one is
+the absence of meaning in shared words, the other the absence of shared words in the same meaning.
+That gap is precisely what an embedding closes.
+
+**Decision:** no token-based duplicate detector ships. The feature stays Later and waits for
+embeddings, which the original plan chose correctly. The code was deleted rather than left behind a
+flag — dead code in this repo has already cost us once (`velocitySuggestion` in PF-055 was dead, so
+nobody noticed the UI never used it).
+
+**If something is wanted before embeddings arrive**, the two honest options are narrow ones: flag
+only stories whose titles match after normalisation, which is precise and nearly useless; or show a
+"most similar stories" list with no duplicate claim attached, leaving the judgement entirely with
+the reader. Neither should be called duplicate detection.
+
+**Consequences:** this ADR is the whole artifact. Anyone tempted by the cheap version can read the
+numbers here instead of rebuilding it.
+
 ### ADR-044 — The Jira export's problem is the field mapping, not the file (PF-050, PF-054)
 
 **Context:** the Jira CSV export was built, checked against Atlassian's documented rules by
@@ -1103,8 +1263,6 @@ of them do not have.
 **Consequences:** PF-050 closes. The export's own help text and `docs/` should carry the three
 mappings. Nobody should conclude from an earlier flat import that Jira drops parents — that was a
 mis-mapping, and this ADR exists so the next person reads the cause rather than repeating it.
-
-
 
 ### ADR-046 — A row no person wrote must name the run that wrote it (PF-103)
 

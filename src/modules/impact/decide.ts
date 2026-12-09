@@ -92,6 +92,10 @@ export async function discardChange(
   ctx: WorkspaceContext,
   changeId: string,
 ): Promise<AnalysisResult> {
+  // Approving and discarding are the two halves of one decision. Guarding only the first would let
+  // a key make a proposed change vanish before any person saw it, which defeats the same rule by
+  // the other route (PF-095).
+  refuseApiKeyApproval(ctx);
   requireRole(ctx.role, MANAGER_ROLES, "discard requirement changes");
   const change = await find(ctx, changeId);
   requireProposed(change);
@@ -113,6 +117,10 @@ export async function markReviewed(
   changeId: string,
   input: unknown,
 ): Promise<AnalysisResult> {
+  // Marking an item reviewed IS the confirmation that a person looked at it after the requirement
+  // under it moved. A key clearing these flags would erase the only signal that stops a stale
+  // story reaching a sprint, and would sign the audit entry with the key's own name (PF-095).
+  refuseApiKeyApproval(ctx);
   requireRole(ctx.role, MANAGER_ROLES, "mark items reviewed");
   const { ref, note } = parseOrThrow(ReviewInput, input);
   const change = await find(ctx, changeId);

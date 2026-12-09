@@ -121,6 +121,7 @@ const FIXTURES: Record<string, unknown> = {
   "POST /api/projects/[id]/sprints/move": { storyCode: "US-001", sprintNumber: 1 },
   "PUT /api/projects/[id]/sprints/settings": { velocity: 20, startDate: "2026-12-01" },
   "PATCH /api/sprints/[id]": { goal: "Ship the filters" },
+  "POST /api/sprints/[id]/close": { doneStoryCodes: [] },
   "POST /api/projects/[id]/exports/jira": {
     format: "csv",
     target: "cloud",

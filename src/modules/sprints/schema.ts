@@ -33,10 +33,56 @@ export const Sprint = z.object({
   autoGoal: z.boolean(),
   /** Capacity for this sprint; starts at the velocity, lower it for holidays. */
   capacityPoints: z.number().int().min(0).max(500),
+  /** When the PM closed it (PF-055). Null while it is open; a closed sprint is history. */
+  closedAt: z.iso.datetime().nullable(),
+  /** Points finished, recorded at close. Null while open; the two always move together. */
+  completedPoints: z.number().int().min(0).nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
 export type Sprint = z.infer<typeof Sprint>;
+
+/**
+ * Closing a sprint (PF-055). The PM says which of its stories were finished; the rest carry over.
+ * Delivery is not a status this app tracks -- a story is DRAFT, APPROVED or REJECTED, which is
+ * about authorship, not about whether the team shipped it -- so the finished set has to be told to
+ * us rather than inferred.
+ */
+export const SprintClose = z.object({
+  doneStoryCodes: z
+    .array(z.string().regex(/^US-\d{3,}$/, "Unknown story"))
+    .max(500, "That is more stories than a sprint can hold")
+    .default([])
+    .transform((codes) => [...new Set(codes)]),
+});
+
+/**
+ * The velocity to offer the PM (PF-055): what the team has actually finished once any sprint has
+ * been closed, and the 5-points-per-person starting rule until then (ADR-017). The starting rule is
+ * a guess that only ever gets less true; a measurement replaces it as soon as one exists.
+ *
+ * Pure, and takes the sprint rows the caller already has, so the board does not pay for a second
+ * query to show the same number the service computes.
+ */
+export function velocityFor(
+  sprints: Pick<Sprint, "number" | "closedAt" | "completedPoints">[],
+  teamSize: number,
+  sprintLengthDays: number,
+): { points: number; measured: boolean; fromSprints: number } {
+  const measured = measuredVelocity(sprints);
+  // A window that finished nothing measures zero, and zero is not a capacity: offering it (or the
+  // 1 it used to be clamped to) would plan nothing into every sprint that followed. Until some
+  // closed sprint has delivered something, the starting rule is still the better guess (PF-091).
+  if (measured === null || measured < 1) {
+    return {
+      points: suggestedVelocity(teamSize, sprintLengthDays),
+      measured: false,
+      fromSprints: 0,
+    };
+  }
+  const counted = sprints.filter((s) => s.closedAt !== null && s.completedPoints !== null).length;
+  return { points: measured, measured: true, fromSprints: Math.min(counted, VELOCITY_WINDOW) };
+}
 
 export const SprintUpdate = z
   .object({
@@ -115,4 +161,29 @@ export function formatDay(iso: string, withYear = false): string {
  */
 export function suggestedVelocity(teamSize: number, sprintLengthDays: number): number {
   return Math.max(1, Math.round(teamSize * 5 * (sprintLengthDays / 14)));
+}
+
+/** How many closed sprints the measured velocity averages over. */
+export const VELOCITY_WINDOW = 3;
+
+/**
+ * Velocity from what the team actually finished (PF-055): the mean of the last `VELOCITY_WINDOW`
+ * closed sprints, rounded. Null until at least one sprint has been closed, which is when the
+ * caller falls back to `suggestedVelocity`'s starting rule.
+ *
+ * Takes the sprints in any order and picks the highest-numbered closed ones, so a caller does not
+ * have to sort first. A closed sprint that finished nothing counts as a zero: a bad sprint is
+ * evidence about the team's pace too, and dropping it would flatter the average. The result can
+ * therefore be zero, which `velocityFor` treats as no usable measurement rather than a capacity.
+ */
+export function measuredVelocity(
+  sprints: Pick<Sprint, "number" | "closedAt" | "completedPoints">[],
+): number | null {
+  const closed = sprints
+    .filter((s) => s.closedAt !== null && s.completedPoints !== null)
+    .sort((a, b) => b.number - a.number)
+    .slice(0, VELOCITY_WINDOW);
+  if (!closed.length) return null;
+  const total = closed.reduce((sum, s) => sum + (s.completedPoints ?? 0), 0);
+  return Math.round(total / closed.length);
 }

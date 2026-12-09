@@ -1,4 +1,4 @@
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, isNull } from "drizzle-orm";
 
 import { sprintItems, sprints, sprintSettings } from "@/src/db/schema";
 import { inUserTx, isUuid, lockProject, withDates } from "@/src/db/scope";
@@ -8,6 +8,7 @@ import type { Sprint, SprintItem } from "./schema";
 
 const toSprint = (r: typeof sprints.$inferSelect): Sprint => ({
   ...r,
+  closedAt: r.closedAt?.toISOString() ?? null,
   createdAt: r.createdAt.toISOString(),
   updatedAt: r.updatedAt.toISOString(),
 });
@@ -15,7 +16,7 @@ const toItem = (r: typeof sprintItems.$inferSelect): SprintItem => ({
   ...r,
   updatedAt: r.updatedAt.toISOString(),
 });
-const DATES = ["createdAt", "updatedAt"] as const;
+const DATES = ["createdAt", "updatedAt", "closedAt"] as const;
 const rowsOf = <T extends Record<string, unknown>>(rows: T[], workspaceId: string) =>
   rows.map((r) => ({ ...withDates(r, DATES), workspaceId })) as never;
 
@@ -90,6 +91,35 @@ export const pgSprints: SprintRepository = {
         .where(and(eq(sprints.workspaceId, ws), eq(sprints.projectId, projectId)));
       if (next.length) await tx.insert(sprints).values(rowsOf(next, ws));
       if (items.length) await tx.insert(sprintItems).values(rowsOf(items, ws));
+    }),
+
+  replacePlanOnClose: (scope, projectId, guard, next, items) =>
+    inUserTx(scope, async (tx) => {
+      const ws = scope.workspace.id;
+      // The same project lock moveStory takes: the re-check below and the write are one unit.
+      await lockProject(tx, projectId);
+      const mine = and(eq(sprints.workspaceId, ws), eq(sprints.projectId, projectId));
+      const open = await tx
+        .select({ id: sprints.id })
+        .from(sprints)
+        .where(and(mine, eq(sprints.id, guard.sprintId), isNull(sprints.closedAt)));
+      if (!open.length) return false;
+      const closedNumbers = (
+        await tx
+          .select({ number: sprints.number, closedAt: sprints.closedAt })
+          .from(sprints)
+          .where(mine)
+      )
+        .filter((r) => r.closedAt !== null)
+        .map((r) => r.number)
+        .sort((a, b) => a - b);
+      if (closedNumbers.join(",") !== [...guard.expectClosed].sort((a, b) => a - b).join(",")) {
+        return false;
+      }
+      await tx.delete(sprints).where(mine);
+      if (next.length) await tx.insert(sprints).values(rowsOf(next, ws));
+      if (items.length) await tx.insert(sprintItems).values(rowsOf(items, ws));
+      return true;
     }),
 
   moveStory: (scope, projectId, storyCode, sprint, create, updatedAt) =>

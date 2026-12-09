@@ -190,6 +190,22 @@ export function ProjectDetailView({
         </ol>
       </section>
 
+      <section aria-labelledby="reports-heading" className="space-y-3">
+        <h2 id="reports-heading" className="text-lg font-semibold">
+          Reports
+        </h2>
+        <Link
+          href={`/dashboard/projects/${project.id}/origin`}
+          className="flex max-w-md flex-col gap-1 rounded-xl border bg-card p-4 transition-colors outline-none hover:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <h3 className="text-sm font-semibold">AI vs human</h3>
+          <p className="text-xs text-muted-foreground">
+            How much of what the AI proposed your team approved, and how much they edited first.
+          </p>
+          <span className="mt-1 text-xs font-medium">Open report →</span>
+        </Link>
+      </section>
+
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
         <Card>
           <CardHeader>

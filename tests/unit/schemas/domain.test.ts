@@ -185,6 +185,9 @@ const cases: Record<string, Case> = {
       goal: "Customers see their transactions",
       autoGoal: true,
       capacityPoints: 20,
+      // An open sprint: both are set once it is closed (PF-055).
+      closedAt: null,
+      completedPoints: null,
       createdAt: AT,
       updatedAt: AT,
     },

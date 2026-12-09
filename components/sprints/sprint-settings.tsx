@@ -82,11 +82,26 @@ export function SprintSettings({
           </Button>
         </div>
         <p id="velocity-hint" className="basis-full text-xs text-muted-foreground">
-          Suggested starting velocity: {board.suggestedVelocity} points ({board.teamSize}{" "}
-          {board.teamSize === 1 ? "person" : "people"} × 5 points per two weeks
-          {board.sprintLengthDays !== 14 ? `, scaled to ${board.sprintLengthDays}-day sprints` : ""}
-          ). Replace it with your team&apos;s real number after a sprint or two. Lower one
-          sprint&apos;s capacity on the board for holidays.
+          {board.velocity.measured ? (
+            <>
+              Measured velocity: <b>{board.velocity.points} points</b> — what the team finished in
+              {board.velocity.fromSprints === 1
+                ? " its one closed sprint"
+                : ` its last ${board.velocity.fromSprints} closed sprints`}
+              , on average. That beats the starting guess of {board.suggestedVelocity}. Lower one
+              sprint&apos;s capacity on the board for holidays.
+            </>
+          ) : (
+            <>
+              Suggested starting velocity: {board.suggestedVelocity} points ({board.teamSize}{" "}
+              {board.teamSize === 1 ? "person" : "people"} × 5 points per two weeks
+              {board.sprintLengthDays !== 14
+                ? `, scaled to ${board.sprintLengthDays}-day sprints`
+                : ""}
+              ). Close a sprint and this becomes your team&apos;s real number. Lower one
+              sprint&apos;s capacity on the board for holidays.
+            </>
+          )}
         </p>
       </form>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-4">

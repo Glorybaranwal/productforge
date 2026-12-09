@@ -37,6 +37,17 @@ a chat.
 4. `DATA_DRIVER`: set it to `postgres`.
 5. `APP_URL`: set it to `https://productforge-l5ep.vercel.app`.
 6. `LOG_LEVEL`: set it to `info`.
+7. `DATABASE_CA_CERT`: the contents of Supabase's CA certificate, pasted whole — the `-----BEGIN
+   CERTIFICATE-----` line, the body, and the `-----END CERTIFICATE-----` line. Download it from Supabase →
+   Project Settings → Database → SSL Configuration. **This one is not optional** (PF-067): the app verifies the
+   database's certificate and hostname, Supabase signs with its own CA rather than a public one, and
+   `certs/*.crt` is gitignored so the copy on your computer is not in the build. Without it every database
+   connection refuses to open, and the dashboard returns a 500 saying where to get the certificate.
+
+   Leave `sslmode` and `ssl` **out** of `DATABASE_URL`. Either one in the query string hands the decision to the
+   connection string, which turns the certificate check off and takes SEC-19 with it — the connection stays
+   encrypted, but nothing checks who is on the other end. The failure is silent, which is why it is worth saying
+   twice.
 
 These variables are optional:
 
@@ -177,6 +188,7 @@ So if a check fails:
 
 1. Check the production variables against the list above — a missing or misspelled one is by far the likeliest
    cause, and `DATA_DRIVER` or either `NEXT_PUBLIC_SUPABASE_*` being absent produces exactly this 500.
+  A missing `DATABASE_CA_CERT` produces its own 500, whose message names the certificate and where to get it.
 2. Read Vercel → your project → Logs for the first error, and fix it on a branch.
 3. Redeploy from `main`.
 
