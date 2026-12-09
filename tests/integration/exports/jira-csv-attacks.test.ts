@@ -132,11 +132,15 @@ describe("the export's edges", () => {
 
   it("carries a hostile epic key into one cell, not into the file's shape (PF-054)", async () => {
     const { ctx, projectId } = await seededWithTitle("An ordinary title");
+    const hostile = 'ABC-1","x\r\nSMUGGLED';
     const rows = await exportJira(ctx, projectId, {
       format: "csv",
-      step: "stories",
-      epicKeys: { "EP-01": 'ABC-1","x\r\nSMUGGLED' },
+      step: "children",
+      epicKeys: { "EP-01": hostile },
     }).then((r) => parseCsv(r.body));
+    // Without this the two claims below hold whenever the key never reaches a cell at all, which is
+    // how this test passed while it asked for a step that does not exist.
+    expect(rows.some((r) => r.includes(hostile))).toBe(true);
     expect(rows.some((r) => r.includes("SMUGGLED"))).toBe(false);
     expect(new Set(rows.map((r) => r.length)).size).toBe(1);
   });

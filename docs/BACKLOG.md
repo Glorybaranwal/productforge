@@ -424,7 +424,35 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     `git.deploymentEnabled.main = false` from `vercel.json`, branch protection on `main` (ADR-025).
 - [ ] **PF-065 — README + demo** · Depends on: PF-064
   - README with screenshots, architecture diagram, eval results; 3–5 min demo script and recording.
-- [ ] **PF-066 — Major dependency upgrades** · Depends on: PF-016
+- [~] **PF-066 — Major dependency upgrades** · Depends on: PF-016
+  - *2026-12-09, vitest 4 → 5 surveyed against this repo (branch `m0-vitest-5`).* Vitest 5.0 shipped 3 Sep
+    2026; 5.0.2 is current. It needs **Node >= 22.12** and **Vite >= 6.4**, moves `vite` from a direct
+    dependency to a peer, and relocates reporter output, attachments and blob reports to `.vitest/`.
+  - **What this repo actually hits: almost none of it.** `.nvmrc` is `22`, which resolves above the floor.
+    Every `vi.mock` is already top-level. The repo uses no `sequential`, no `expect.poll`, no `bench()`, no
+    `toThrow('')` and no coverage plugin, so those breaking changes do not apply. pnpm 10 installs peers
+    automatically and there is no `.npmrc` turning that off, so `vite` needs no explicit entry.
+  - **The one real change is `clearMocks` defaulting to true** — `vi.clearAllMocks()` now runs before each
+    test. Call history no longer accumulates across tests in a file; implementations from a `vi.mock` factory
+    survive. Two suites already clear mocks by hand, so for them it is redundant rather than breaking.
+  - **Done:** vitest is on `^5.1.2`; `pnpm test` reports 849/850 with 1 skipped. The lockfile diff touched
+    only vitest's own internals (obug, tinybench, tinyrainbow, magic-string, pathe, siginfo, stackback,
+    why-is-node-running) — no other dependency moved, zod included. Not one test needed a change for
+    `clearMocks`.
+  - **The single failure was ours, not the upgrade's.** `jira-csv-attacks.test.ts` asked the Jira export for
+    `step: "stories"`, which has never been a value of `JIRA_STEPS` (`all` | `epics` | `children`). It passed
+    because `z.object` strips unknown keys: until PF-054 added `step` and `epicKeys` to `JiraExportOptions`
+    this morning, zod dropped both silently, the export ran with no epic keys, and the test's two negative
+    assertions held for the wrong reason. PF-054 made `step` an enum, which rejects instead of stripping, so
+    the vacuous pass turned into a loud failure. Fixed to `children` and given the positive assertion it
+    lacked (the payload must reach a cell), red-checked by setting `step: "all"`.
+  - **Swept the test tree for the same shape** — every string literal assigned to a field whose schema
+    declares a `z.enum`, checked against that enum's values, across 14 fields. The only hits were
+    deliberate rejection tests (`invalid:` cases in `domain.test.ts`, `format: "xml"` asserting a 400 in
+    `api/exports.test.ts`); the rest were field-name collisions between modules (`kind` in `auth-gate`,
+    `type` as a MIME type, `role` as a Postgres role). No second instance of the bug.
+  - Left: `pnpm build` and `pnpm db:audit` on a machine that can run them.
+  - Still to survey on their own branches (ADR-025): `postgres` 3 → 4 and `@vitejs/plugin-react` 5 → 6.
   - vitest 4 → 5, postgres (driver) 3 → 4, @vitejs/plugin-react 5 → 6: Dependabot skips majors (ADR-025), so each is
     upgraded on its own branch, with release notes read and CI green.
   - **Done when:** all three are on their current major with `pnpm test`, `pnpm build` and `pnpm db:audit` passing.
