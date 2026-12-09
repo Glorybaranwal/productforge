@@ -1183,3 +1183,31 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
 
 - Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·
   domain templates · analytics · queue worker for long jobs (Redis/BullMQ)
+
+- [x] **PF-109 — Reject unknown keys at the export boundary** · Module 5 (exports) ·
+  branch `m5-export-strict-options` · Depends on: —
+  - A key the schema does not declare was stripped in silence, so a typo'd option produced a successful export
+    that ignored it — and let a test ask for a `step` the enum never had and pass for three weeks (ADR-048).
+  - **Done:** `JiraExportOptions` is a `z.strictObject`; an undeclared key is a 400 naming the field.
+    `JiraExportQuery` stays lenient so junk URL parameters are still ignored, and the GET/POST parity test
+    still passes. Red-checked: the new assertion fails with `z.object` restored.
+  - **Left, deliberately:** the other thirteen `parseOrThrow` sites at the request boundary (projects,
+    requirements, sources, sprints, prd, impact, api-keys) still strip. Each needs checking that no caller
+    relies on a key being dropped — a PATCH body echoed back from a GET is the case to look for — so they are
+    not worth one sweeping change.
+
+- [ ] **PF-110 — A replayed pipeline can hand back fewer run ids than it will create** · AI Core ·
+  Depends on: —
+  - Double-clicking Generate backlog: the loser of the key race replays the winner's three reserved
+    ids, but `idempotentPipeline`'s `load` returns only the runs that exist at that moment, so
+    mid-flight it answers with a prefix. CI saw one run of three, and two of three, on the same code.
+  - No double spend and no lost data — the key still holds, and the winner's remaining stages run and
+    are saved. The cost is that the second caller is told about fewer runs than are happening, so a
+    page following those ids shows an incomplete pipeline.
+  - **Why it is not a one-line fix:** `load` cannot tell "between stages" from "finished with fewer
+    runs", because `runPipeline` legitimately returns 1-3 runs — it stops at the first failed run and
+    skips stages with nothing pending. Telling them apart needs a completion marker the loser can
+    read (a `completed_at` on the idempotency record, or returning reserved ids rather than rows and
+    letting the page resolve them as they appear). That is a decision, hence an ADR, not a patch.
+  - **Done when:** a replay returns every id the winner reserved, or an explicitly in-flight answer,
+    and the double-click test can assert exact equality again rather than a prefix.

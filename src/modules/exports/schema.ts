@@ -27,7 +27,9 @@ export const JIRA_STEP_LABELS: Record<JiraStep, string> = {
   children: "Step 2 — stories and sub-tasks",
 };
 
-export const JiraExportOptions = z.object({
+// strictObject, not object: a stripped unknown key let a typo'd option be ignored in silence,
+// and a test that asked for a step this enum never had pass for three weeks (PF-109).
+export const JiraExportOptions = z.strictObject({
   format: z.enum(["csv", "json"]).default("csv"),
   target: z.enum(JIRA_TARGETS).default("cloud"),
   /** Technical tasks become sub-tasks of their story. */

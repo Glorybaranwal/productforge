@@ -1349,3 +1349,23 @@ error is only rethrown if no run ever appears. The race working is not an error 
 **Also:** the in-memory store now refuses a duplicate `agent_runs.id`, which the primary key has always refused
 in Postgres. Without that, a race the database would stop passed its tests on the memory driver — the store has
 to be as strict as the thing it stands in for, or testing against it proves less than it appears to.
+
+### ADR-048 — Unknown keys at the export boundary are rejected, not stripped (PF-109)
+
+**Context:** zod's `z.object` strips keys it does not know. `tests/integration/exports/jira-csv-attacks.test.ts`
+asked the export for `step: "stories"`, which `JIRA_STEPS` has never contained, and passed anyway: before PF-054
+the schema had no `step` and no `epicKeys` at all, so zod dropped both, the export ran with no epic keys, and the
+test's two negative assertions held because nothing reached a cell. PF-054 made `step` an enum and the silence
+turned into a failure, which is how it was finally noticed. The same silence applies in production: a client
+sending `epicKey` for `epicKeys` gets an export that quietly ignores the keys it asked to use.
+
+**Decision:** `JiraExportOptions` is a `z.strictObject`, so an unknown key is a 400 with the field named rather
+than a successful export that did something else. `JiraExportQuery` stays lenient on its own object, so junk
+query parameters (`utm_source` and friends) are still ignored; its transform emits only keys that
+`JiraExportOptions` declares, so piping it into the strict schema is safe, and the GET and POST forms still
+return byte-identical files.
+
+**Consequences:** a caller sending a field this schema does not declare now gets a 400 where it used to get a
+file. `components/exports/export-view.tsx` sends exactly `format`, `target`, `includeTasks` and `subtaskType`,
+so the UI is unaffected. The other thirteen `parseOrThrow` sites at the request boundary still strip; PF-109
+records that, because each one needs its own check that no caller leans on a key being dropped.
