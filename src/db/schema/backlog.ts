@@ -52,10 +52,24 @@ const generated = () => ({
   updatedAt: updatedAt(),
 });
 
-type Owned = { workspaceId: AnyPgColumn; projectId: AnyPgColumn; agentRunId: AnyPgColumn };
+type Owned = {
+  workspaceId: AnyPgColumn;
+  projectId: AnyPgColumn;
+  agentRunId: AnyPgColumn;
+  origin: AnyPgColumn;
+};
+
+/**
+ * Rule 3 says every generated row carries its `agent_run_id`. The column is nullable because a
+ * row a person wrote by hand has no run, so without this the rule held only by the service layer's
+ * good manners: `origin = 'ai'` with no run inserted happily (PF-103).
+ */
+const originHasRun = (table: string, t: { origin: AnyPgColumn; agentRunId: AnyPgColumn }) =>
+  check(`${table}_origin_has_run`, sql`${t.origin} = 'human' or ${t.agentRunId} is not null`);
 
 /** Same-workspace foreign keys to the project and to the run that wrote the row. */
 const ownerKeys = (table: string, t: Owned) => [
+  originHasRun(table, t),
   foreignKey({
     name: `${table}_project_fk`,
     columns: [t.projectId, t.workspaceId],

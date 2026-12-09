@@ -4,7 +4,8 @@ import { storyStage } from "@/src/ai/stages/story.stage";
 import { taskStage } from "@/src/ai/stages/task.stage";
 import { MANAGER_ROLES, requireRole } from "@/src/lib/auth";
 import { AppError, parseOrThrow } from "@/src/lib/errors";
-import { withIdempotency } from "@/src/lib/idempotency";
+import { newId } from "@/src/lib/ids";
+import { withReservedIdempotency } from "@/src/lib/idempotency";
 import { agentRunRepository } from "@/src/modules/agent-runs/repository";
 import type { AgentRun } from "@/src/modules/agent-runs/schema";
 import { recordAudit } from "@/src/modules/audit/service";
@@ -77,6 +78,8 @@ async function runPipeline(
   projectId: string,
   scope: Scope,
   deps: StageDeps,
+  /** One reserved run id per stage, in order, when the caller reserved them (PF-105). */
+  ids: string[] = [],
 ): Promise<AgentRun[]> {
   const sc = { ctx, projectId };
   const runs: AgentRun[] = [];
@@ -93,9 +96,11 @@ async function runPipeline(
     return runs;
   }
   const pending = async () => buildState(await loadBacklog(ctx, projectId), []).pending;
-  if ((await pending()).stories && !(await step(runStage(storyStage(), sc, deps)))) return runs;
-  if ((await pending()).criteria && !(await step(runStage(qaStage(), sc, deps)))) return runs;
-  if ((await pending()).tasks) await step(runStage(taskStage(), sc, deps));
+  if ((await pending()).stories && !(await step(runStage(storyStage(), sc, deps, ids[0]))))
+    return runs;
+  if ((await pending()).criteria && !(await step(runStage(qaStage(), sc, deps, ids[1]))))
+    return runs;
+  if ((await pending()).tasks) await step(runStage(taskStage(), sc, deps, ids[2]));
   return runs;
 }
 
@@ -105,21 +110,22 @@ async function idempotentPipeline(
   ctx: WorkspaceContext,
   scope: string,
   key: string | null,
-  work: () => Promise<AgentRun[]>,
+  work: (ids: string[]) => Promise<AgentRun[]>,
 ): Promise<{ runs: AgentRun[]; replayed: boolean }> {
-  const { result, replayed } = await withIdempotency<PipelineResult>(
+  const { result, replayed } = await withReservedIdempotency<PipelineResult>(
     ctx,
     scope,
     key,
-    async () => {
-      const runs = await work();
-      return { id: runs.map((r) => r.id).join(",") || "none", runs };
-    },
+    async (reservedId) => ({ id: reservedId, runs: await work(reservedId.split(",")) }),
     async (id) => {
-      const ids = id === "none" ? [] : id.split(",");
-      const runs = await Promise.all(ids.map((r) => agentRunRepository.findById(ctx, r)));
-      return { id, runs: runs.filter((r): r is AgentRun => r !== null) };
+      const runs = await Promise.all(id.split(",").map((r) => agentRunRepository.findById(ctx, r)));
+      const found = runs.filter((r): r is AgentRun => r !== null);
+      // Null, not an empty pipeline: until the first run exists there is nothing to replay, and
+      // telling those apart is what lets a loser wait instead of reporting that nothing happened.
+      // A pipeline that genuinely had no stage to run is a no-op, so repeating it costs nothing.
+      return found.length ? { id, runs: found } : null;
     },
+    () => [newId(), newId(), newId()].join(","),
   );
   return { runs: result.runs, replayed };
 }
@@ -136,8 +142,8 @@ export async function generateBacklog(
   requireRole(ctx.role, MANAGER_ROLES, "generate the backlog");
   requireGate2(await loadBacklog(ctx, projectId));
   const before = (await backlogRepository.load(ctx, projectId)).stories.length;
-  const out = await idempotentPipeline(ctx, `backlog:${projectId}`, idempotencyKey, () =>
-    runPipeline(ctx, projectId, {}, deps),
+  const out = await idempotentPipeline(ctx, `backlog:${projectId}`, idempotencyKey, (ids) =>
+    runPipeline(ctx, projectId, {}, deps, ids),
   );
   if (!out.replayed && out.runs.length) {
     const after = (await backlogRepository.load(ctx, projectId)).stories.length;
@@ -166,8 +172,8 @@ export async function regenerateStory(
   const { note } = parseOrThrow(StoryRegeneration, input ?? {});
   const story = await backlogRepository.findStory(ctx, storyId);
   if (!story) throw new AppError("NOT_FOUND", "Story not found");
-  const out = await idempotentPipeline(ctx, `story:${storyId}`, idempotencyKey, () =>
-    runPipeline(ctx, story.projectId, { targetId: storyId, note }, deps),
+  const out = await idempotentPipeline(ctx, `story:${storyId}`, idempotencyKey, (ids) =>
+    runPipeline(ctx, story.projectId, { targetId: storyId, note }, deps, ids),
   );
   if (!out.replayed) {
     await recordAudit(ctx, {

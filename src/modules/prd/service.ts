@@ -3,7 +3,7 @@ import { prdStage } from "@/src/ai/stages/prd.stage";
 import { MANAGER_ROLES, refuseApiKeyApproval, requireRole } from "@/src/lib/auth";
 import { AppError, parseOrThrow } from "@/src/lib/errors";
 import { unitOfWork } from "@/src/db/scope";
-import { withIdempotency } from "@/src/lib/idempotency";
+import { withReservedIdempotency } from "@/src/lib/idempotency";
 import { newId, nowIso } from "@/src/lib/ids";
 import { agentRunRepository } from "@/src/modules/agent-runs/repository";
 import type { AgentRun } from "@/src/modules/agent-runs/schema";
@@ -127,11 +127,11 @@ export async function generatePrd(
 ): Promise<{ run: AgentRun; replayed: boolean }> {
   requireRole(ctx.role, MANAGER_ROLES, "generate the PRD");
   await getProject(ctx, projectId);
-  const { result: run, replayed } = await withIdempotency(
+  const { result: run, replayed } = await withReservedIdempotency(
     ctx,
     `prd:${projectId}`,
     idempotencyKey,
-    () => runStage(prdStage, { ctx, projectId }, deps),
+    (runId) => runStage(prdStage, { ctx, projectId }, deps, runId),
     (id) => agentRunRepository.findById(ctx, id),
   );
   if (!replayed) {

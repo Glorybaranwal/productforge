@@ -1057,3 +1057,57 @@ already makes deliberately, and for the same reason. `displayName` in `src/lib/s
 deriving it; the migration's SQL repeats that rule once, for the backfill only. A member with no name recorded —
 one who has left, or whom RLS hides from the viewer — falls back to the short id.
 
+
+### ADR-046 — A row no person wrote must name the run that wrote it (PF-103)
+
+**Context:** §7.3 lists `agent_run_id` among the columns every generated row carries, and the services always set
+it. The column is nullable, correctly — a row a person added by hand has no run — but nothing stated the other
+half, so the database accepted `origin = 'ai'` with no run at all. Rule 3 was a habit of the service layer, not an
+invariant: the next write path to forget it, a bulk import or a repair script, would leave rows that nothing can
+trace back to the run that produced them. The attack that found it is an insert any member of the workspace is
+allowed to make; only the provenance is wrong.
+
+**Decision:** six identical check constraints, one per table carrying both columns (`epics`, `stories`,
+`acceptance_criteria`, `technical_tasks`, `requirements`, `prds`): `origin = 'human' or agent_run_id is not null`.
+`ai_edited` is deliberately on the strict side of that line — a person editing an AI row does not erase where it
+came from, and keeping the run is what lets the origin metrics tell "taken as it was" from "needed work" (PF-097).
+
+**Why a check and not a trigger:** a check is declarative, costs nothing on read, and appears in the catalogue
+beside the rules each table already states, which is where the next person looks. Migration 0014 is hand-written
+because drizzle-kit cannot run in this environment; the snapshot was edited to match and diffed against its
+predecessor to confirm the only change is those six check sets.
+
+**Consequences:** a path that genuinely needs to write an AI row before its run exists would now fail, loudly,
+rather than writing an untraceable row — that is the intent, and no path in the product does it: all 132 database
+tests pass unchanged. What the database still cannot state is that `requirement_codes` name requirements that
+exist in the same project; those are free text, checked only for being non-empty (`cardinality >= 1`), and the
+service remains the only thing that checks they resolve. Worth a trigger or a join table if that ever bites.
+
+### ADR-047 — The idempotency key is reserved before the work, not recorded after it (PF-104)
+
+**Context:** `withIdempotency` read the key, did the work, then saved the record. The request that window exists
+for is the one most likely to arrive twice — a second click on Generate — and two clicks landing together both
+read "no record" and both generate. `runStage` already refuses a stage that is *already running* for a project
+(ADR-027), so with a slow model the second request usually fails with CONFLICT rather than double-spending; but
+with a quick stage, or a second instance, a second run really happens. Either way the documented contract — a
+repeated key returns the first result instead of starting a second run — did not hold.
+
+**Decision:** for work whose result id can be chosen up front — a single agent run — `withReservedIdempotency`
+reserves the key first, carrying the id the run will be created with, so the primary key on
+`(workspace_id, operation, key)` decides the race instead of the clock. The loser reads the winner's record and
+gets the winner's run back, in flight or finished: the page follows a run's progress anyway, so a second click
+becomes invisible rather than an error. It waits briefly for the row to appear, because the winner reserves
+before it inserts; if it never appears the winner died in that gap, and the loser finishes the job under the id
+already on record, so the key keeps the promise it made.
+
+**All four callers, in the end (PF-105):** the first reading was that the backlog pipeline and change proposals
+needed a record with no result yet — a nullable `result_id` and a migration — because neither can name its id
+before doing the work. That was wrong, and checking cost less than building it would have: a change row already
+takes a caller-supplied `id`, and the pipeline can reserve one run id per stage it *may* run, since `load`
+already drops ids with no row behind them. `makeId` lets a caller say how its reservation id is built; the
+pipeline joins three. The pipeline's `load` returns null until a run exists, because "nothing yet" and "nothing
+to do" must not look alike to a caller that is waiting.
+
+**Also:** the in-memory store now refuses a duplicate `agent_runs.id`, which the primary key has always refused
+in Postgres. Without that, a race the database would stop passed its tests on the memory driver — the store has
+to be as strict as the thing it stands in for, or testing against it proves less than it appears to.
