@@ -435,9 +435,23 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
   - **The one real change is `clearMocks` defaulting to true** — `vi.clearAllMocks()` now runs before each
     test. Call history no longer accumulates across tests in a file; implementations from a `vi.mock` factory
     survive. Two suites already clear mocks by hand, so for them it is redundant rather than breaking.
-  - **Left (needs a machine that can install):** `corepack pnpm add -D vitest@^5.0.2`, which updates
-    `package.json` and `pnpm-lock.yaml` together — CI installs with `--frozen-lockfile`, so a bump without the
-    lockfile fails before it runs a test. Then `pnpm test`, `pnpm build`, `pnpm db:audit`.
+  - **Done:** vitest is on `^5.1.2`; `pnpm test` reports 849/850 with 1 skipped. The lockfile diff touched
+    only vitest's own internals (obug, tinybench, tinyrainbow, magic-string, pathe, siginfo, stackback,
+    why-is-node-running) — no other dependency moved, zod included. Not one test needed a change for
+    `clearMocks`.
+  - **The single failure was ours, not the upgrade's.** `jira-csv-attacks.test.ts` asked the Jira export for
+    `step: "stories"`, which has never been a value of `JIRA_STEPS` (`all` | `epics` | `children`). It passed
+    because `z.object` strips unknown keys: until PF-054 added `step` and `epicKeys` to `JiraExportOptions`
+    this morning, zod dropped both silently, the export ran with no epic keys, and the test's two negative
+    assertions held for the wrong reason. PF-054 made `step` an enum, which rejects instead of stripping, so
+    the vacuous pass turned into a loud failure. Fixed to `children` and given the positive assertion it
+    lacked (the payload must reach a cell), red-checked by setting `step: "all"`.
+  - **Swept the test tree for the same shape** — every string literal assigned to a field whose schema
+    declares a `z.enum`, checked against that enum's values, across 14 fields. The only hits were
+    deliberate rejection tests (`invalid:` cases in `domain.test.ts`, `format: "xml"` asserting a 400 in
+    `api/exports.test.ts`); the rest were field-name collisions between modules (`kind` in `auth-gate`,
+    `type` as a MIME type, `role` as a Postgres role). No second instance of the bug.
+  - Left: `pnpm build` and `pnpm db:audit` on a machine that can run them.
   - Still to survey on their own branches (ADR-025): `postgres` 3 → 4 and `@vitejs/plugin-react` 5 → 6.
   - vitest 4 → 5, postgres (driver) 3 → 4, @vitejs/plugin-react 5 → 6: Dependabot skips majors (ADR-025), so each is
     upgraded on its own branch, with release notes read and CI green.
