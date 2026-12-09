@@ -279,6 +279,16 @@ wizard run, and the audit trail covers every way data leaves ProductForge.
 **Consequences:** PF-050's done-when needs a Jira admin and a test project. Some Cloud sites have reported epic
 links failing within one file; PF-054 adds a two-step fallback.
 
+**Follow-up — the two-step split (PF-054, 2026-11-29):** ADR-016 picked `Issue ID` + `Parent` for Cloud, which is
+right, but some sites still will not link a story to an epic created in the same file: the importer resolves the link
+on the issue key, which an epic in the same CSV does not have yet. Atlassian's own guidance is to import the top-level
+issues first and the rest in a second file, JRACLOUD-92272 is open on parent linking, and a team-managed project
+cannot make the epic/child link by CSV at all. So the export takes a `step`: `all` stays the default and is
+byte-identical to before, `epics` writes the epics alone, and `children` writes the stories and sub-tasks with each
+story's Parent set to the epic's real Jira key — from an optional `epicKeys` map, or blank beside an unmapped
+`ProductForge Epic` column for the PM to paste into. CSV only: the JSON export's own notes already say to create the
+epics first, so a step there is refused rather than ignored.
+
 ### ADR-017 — Sprint planning (Module 7)
 **Status:** ACCEPTED · 2026-11-19 · decided by Claude acting as PM, at the user's request
 **Decision:**
@@ -1217,6 +1227,42 @@ the reader. Neither should be called duplicate detection.
 **Consequences:** this ADR is the whole artifact. Anyone tempted by the cheap version can read the
 numbers here instead of rebuilding it.
 
+### ADR-044 — The Jira export's problem is the field mapping, not the file (PF-050, PF-054)
+
+**Context:** the Jira CSV export was built, checked against Atlassian's documented rules by
+`tests/helpers/jira-csv-check.ts`, and shipped unverified for eleven days because nobody had imported
+it into a real Jira. PF-054 added a two-step split on the premise that a single file cannot link
+stories to epics. On 30 Nov the export was finally imported into a company-managed Jira Cloud test
+project.
+
+**What happened:** Jira's validator read the file (`Validation passed`, 29 rows) and imported all 29
+work items with no errors. Descriptions, acceptance criteria, the `Source: …` trace line, labels,
+priorities and story points all survived, and our seconds map onto Jira's **Original Estimate (in
+seconds)** — 21600 arrived as `6h`. **But the import was flat**: no epic→story or story→sub-task
+links anywhere.
+
+**The cause was the field mapping, not the export — and not even the guide.** I had mapped Parent to
+Jira's `Parent ID`. `components/exports/import-guide.tsx` already said `Parent → Parent`; I deviated
+from our own instructions. Jira offers both names and accepts either without complaint, and only one
+builds anything. Re-run with `Work item Id`, `Parent` and `Work type`, a 3-row probe produced epic →
+story → sub-task correctly. Two field names in the guide were stale — Jira now calls them `Work item
+Id` and `Work type` — and are fixed, but its substance was right.
+
+**Decision:** the export is correct as it stands and needs no change to its columns. The guide now
+names the current field names and warns that `Parent ID` and `Issue ID` are accepted and link
+nothing. The better fix, when someone wants it, is the configuration file the wizard offers to save:
+shipped beside the CSV, the mapping arrives with the file instead of as instructions a person has to
+follow correctly — which, as this ADR records, I did not.
+
+**PF-054's split stays, as a fallback rather than the default.** Its premise holds for other sites
+and for team-managed projects, where the link cannot be made by CSV at all, and JRACLOUD-92272 is
+still open. But on a company-managed project with the right mapping, one file does the whole job, so
+documenting the split as the normal route would hand every user two requests to solve a problem most
+of them do not have.
+
+**Consequences:** PF-050 closes. The export's own help text and `docs/` should carry the three
+mappings. Nobody should conclude from an earlier flat import that Jira drops parents — that was a
+mis-mapping, and this ADR exists so the next person reads the cause rather than repeating it.
 
 ### ADR-046 — A row no person wrote must name the run that wrote it (PF-103)
 

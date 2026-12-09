@@ -4,7 +4,8 @@ const CLOUD = [
   "You need Jira admin rights. Import into a company-managed project: team-managed projects can't set an epic as parent through CSV import, and they use a different story-points field.",
   "In Jira: Settings (⚙) → System → External system import → CSV. If Jira opens the new import experience, choose “Switch to the old experience” first.",
   "Upload the file and choose the project. Keep the default encoding (UTF-8) and delimiter (comma).",
-  "Map the columns: Issue ID → Issue Id · Parent → Parent · Issue Type → Issue Type · Summary → Summary · Description → Description · Priority → Priority · Story Points → Story Points · every Labels column → Labels · Original Estimate → Original Estimate (only if time tracking is on).",
+  "Map the columns: Issue ID → Work item Id (older sites call it Issue Id) · Parent → Parent · Issue Type → Work type (older: Issue Type) · Summary → Summary · Description → Description · Priority → Priority · Story Points → Story Points · every Labels column → Labels · Original Estimate → Original Estimate (in seconds).",
+  "Those first three are what build the hierarchy, and Jira also offers “Parent ID” and “Issue ID”, which it accepts and then links nothing: the import succeeds and every item lands flat. If that happens, this mapping is why.",
   "If your site names the sub-task type differently (for example “Subtask”), set it above before downloading, or tick “Map field value” for Issue Type.",
   "Begin the import, then open a story: its parent should be the epic and its sub-tasks listed under it.",
 ];

@@ -69,6 +69,16 @@ export async function exportJira(
   input: unknown,
 ): Promise<{ body: string; filename: string; contentType: string }> {
   const options = parseOrThrow(JiraExportOptions, input ?? {});
+  // The JSON export is already a two-step instruction: its `notes` say to create the epics, then
+  // each story with `fields.parent`. Splitting it would mean a file whose own notes contradict it,
+  // so say that plainly rather than accept the option and ignore it.
+  if (options.format === "json" && options.step !== "all") {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "The two-step split is for CSV. The JSON export already creates epics before their stories.",
+      { step: "Use format=csv, or step=all" },
+    );
+  }
   const b = await loadBacklog(ctx, projectId);
   const plan = buildJiraPlan(b, options);
   if (plan.counts.stories === 0) {
@@ -77,11 +87,15 @@ export async function exportJira(
   await recordExport(ctx, projectId, "jira", {
     format: options.format,
     target: options.target,
+    step: options.step,
     epics: plan.counts.epics,
     stories: plan.counts.stories,
     subtasks: plan.counts.subtasks,
   });
-  const name = `${slugOf(b.project.name)}-jira-${options.target}`;
+  // The step is in the filename: the two files are imported one after the other, and telling them
+  // apart in a downloads folder matters more than a shorter name.
+  const step = options.step === "all" ? "" : `-${options.step}`;
+  const name = `${slugOf(b.project.name)}-jira-${options.target}${step}`;
   if (options.format === "json") {
     const json = toJiraJson(plan, { projectName: b.project.name, generatedAt: nowIso(), options });
     return {
