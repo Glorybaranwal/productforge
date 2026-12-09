@@ -89,6 +89,8 @@ export const requirements = pgTable(
       foreignColumns: [projects.id, projects.workspaceId],
     }).onDelete("cascade"),
     runFk("requirements_agent_run_fk", t.agentRunId, t.workspaceId),
+    // Rule 3: a row no person wrote must name the run that did (PF-103).
+    check("requirements_origin_has_run", sql`${t.origin} = 'human' or ${t.agentRunId} is not null`),
     unique("requirements_project_code_version_key").on(t.projectId, t.code, t.version),
     index("requirements_project_idx").on(t.workspaceId, t.projectId),
     check("requirements_code_format", sql`${t.code} ~ '^N?FR-[0-9]{2,}$'`),

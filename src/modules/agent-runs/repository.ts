@@ -27,7 +27,8 @@ export interface AgentRunRepository {
     key: string,
   ): Promise<IdempotencyRecord | null>;
   /** Keeps the first record when two requests with the same key finish together. */
-  saveIdempotent(scope: WorkspaceScope, record: IdempotencyRecord): Promise<void>;
+  /** Inserts the record, or leaves the one already there. True when this call inserted it. */
+  saveIdempotent(scope: WorkspaceScope, record: IdempotencyRecord): Promise<boolean>;
 }
 
 const postgres = () => dataBackend() === "postgres";

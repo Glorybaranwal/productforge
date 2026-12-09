@@ -15,6 +15,10 @@ export const storeAgentRuns: AgentRunRepository = {
   async insert(scope, run) {
     return transact((state) => {
       const now = Date.now();
+      // `agent_runs.id` is a primary key in Postgres; the store has to refuse a repeat too, or a
+      // race that the database would stop passes its tests here (PF-104).
+      if (state.agentRuns.some((other) => other.id === run.id))
+        throw new AppError("CONFLICT", "A run with this id already exists");
       for (const other of state.agentRuns) {
         if (
           other.projectId !== run.projectId ||
@@ -80,12 +84,13 @@ export const storeAgentRuns: AgentRunRepository = {
   },
 
   async saveIdempotent(scope, record) {
-    await transact((state) => {
+    return transact((state) => {
       const exists = state.idempotencyKeys.some(
         (k) =>
           k.workspaceId === scope.workspace.id && k.scope === record.scope && k.key === record.key,
       );
       if (!exists) state.idempotencyKeys.push({ ...record, workspaceId: scope.workspace.id });
+      return !exists;
     });
   },
 };

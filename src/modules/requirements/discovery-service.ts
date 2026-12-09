@@ -3,7 +3,7 @@ import { discoveryStage } from "@/src/ai/stages/discovery.stage";
 import { unitOfWork } from "@/src/db/scope";
 import { MANAGER_ROLES, refuseApiKeyApproval, requireRole } from "@/src/lib/auth";
 import { AppError } from "@/src/lib/errors";
-import { withIdempotency } from "@/src/lib/idempotency";
+import { withReservedIdempotency } from "@/src/lib/idempotency";
 import { nowIso } from "@/src/lib/ids";
 import { agentRunRepository } from "@/src/modules/agent-runs/repository";
 import type { AgentRun } from "@/src/modules/agent-runs/schema";
@@ -114,11 +114,11 @@ export async function runDiscovery(
   if (discovery?.status === "confirmed") {
     throw new AppError("CONFLICT", "Requirements are already confirmed; discovery can't be re-run");
   }
-  const { result: run, replayed } = await withIdempotency(
+  const { result: run, replayed } = await withReservedIdempotency(
     ctx,
     `discovery:${projectId}`,
     idempotencyKey,
-    () => runStage(discoveryStage, { ctx, projectId }, deps),
+    (runId) => runStage(discoveryStage, { ctx, projectId }, deps, runId),
     (id) => agentRunRepository.findById(ctx, id),
   );
   if (!replayed) {
