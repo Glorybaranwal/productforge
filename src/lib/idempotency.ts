@@ -102,6 +102,7 @@ export async function withReservedIdempotency<T extends { id: string }>(
   try {
     return { result: await work(unfinished), replayed: false };
   } catch (collision) {
+    // Only reachable against a real database: the in-memory winner always beats the wait above.
     // It was alive after all, and the primary key refused us. That is the race working, not an
     // error worth showing: wait for its run once more and replay that.
     const late = await waitFor(() => load(unfinished));
