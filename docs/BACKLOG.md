@@ -260,12 +260,26 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
 
 ## Week 5 — Export and sprint planning
 
-- [~] **PF-050 — Export** · Depends on: PF-042
+- [x] **PF-050 — Export** · Depends on: PF-042
   - `POST /api/projects/:id/exports/jira` → Jira-compatible CSV (Summary, Description, Issue Type, Priority, Story
     Points, Labels, and the edition's hierarchy columns: Issue ID + Parent for Jira Cloud — Epic Link was deprecated
     there in 2024 — or Epic Name + Epic Link + Issue Id/Parent Id for Jira Data Center) and JSON. Approved items only.
   - **Done when:** CSV imports into a Jira test project without errors.
   - _2026-11-19 (Module 6): Export page with edition choice, sub-task options, file preview, import guide and export history; CSV (Cloud / Data Center) and REST-shaped JSON; every export audit-logged, including PRD/backlog Markdown and traceability CSV. Both CSVs pass a checker for Atlassian's documented import rules (`tests/helpers/jira-csv-check.ts`). **Remaining:** a Jira admin imports the CSV into a company-managed Jira test project. See ADR-016._
+  - **Done 2026-11-30: the CSV imported into Jira.** Generated from the demo project and imported into the
+    company-managed test project PET on a real Jira Cloud site: *"0 projects and 29 work items imported
+    successfully"*, after Jira's own validator read the file (`Validation passed`, 29 rows). Descriptions,
+    acceptance criteria and the `Source: ProductForge AI · … · approved by …` trace line all survived, as did
+    labels, priorities, story points, and `Original Estimate` — our seconds map onto Jira's **Original Estimate
+    (in seconds)**, so 21600 arrived as `6h`.
+  - **The hierarchy depends entirely on field mapping.** My first import came out flat — 29 items, no epic→story
+    or story→sub-task links — because I mapped Parent to Jira's `Parent ID`. **Our own import guide already said
+    `Parent → Parent`; I deviated from it.** Re-run with `Work item Id`, `Parent` and `Work type`, a 3-row probe
+    produced the full three levels (PET-30 / PET-31 / PET-32). Jira offers both sets of names and accepts either
+    silently, so the wrong one yields a successful import that quietly loses the structure.
+  - `components/exports/import-guide.tsx` was right about `Parent` and about switching to the old import
+    experience. Two names in it were stale and are now fixed: Jira calls them `Work item Id` and `Work type`
+    today, and the estimate field is `Original Estimate (in seconds)`, which is what our seconds already suit.
 - [x] **PF-051 — Sprints + capacity** (stretch) · Depends on: PF-033
   - `sprints` table; project settings for team capacity (points per sprint).
   - **Done when:** a PM sets velocity and the first sprint's start date, sees each sprint's dates and capacity, and
@@ -297,10 +311,40 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     version, is rejected, or is marked reviewed (with an optional note). Changes page, banners on backlog / PRD /
     sprint board, gaps in traceability, export warning, project card, activity. Open questions can now be answered
     after Gate 1 through a change. Impact eval added (`tests/ai-evals/impact.eval.ts`). See ADR-018._
-- [ ] **PF-054 — Two-step Jira import fallback** · Depends on: PF-050
+- [~] **PF-054 — Two-step Jira import fallback** · Depends on: PF-050
   - Some Jira Cloud sites (2026 reports) don't link stories to epics created in the same CSV. Offer an "epics
     first" file, then a children file whose Parent column holds the epic keys the PM pastes back in.
   - **Done when:** both files import into a Jira test project and every story shows its epic.
+  - **Code done 2026-11-29; the done-when is not verified** and cannot be from here: it needs the Jira test project
+    PF-050 is still waiting on. Treat this as ready to try, not proven.
+  - Premise re-checked first, and it holds: Atlassian's own guidance is to import top-level issues in one file and
+    the rest in another, because the link resolves on the issue key; JRACLOUD-92272 (open) is a parent-linking bug
+    on CSV import whose accepted workaround is pasting keys into the Parent column; and a team-managed project
+    cannot create the epic/child link by CSV at all.
+  - `step` option on the Jira export: `all` (unchanged default, byte-identical), `epics`, `children`. The children
+    file holds no epic rows; a story's Parent carries the real Jira key from the optional `epicKeys` map, or is left
+    blank beside a `ProductForge Epic` column (leave it unmapped in the wizard) that names the epic for each row. A
+    sub-task's parent is its story, a row in the same file, so it is untouched. Data Center keeps linking by Epic
+    Name, which resolves once the epics exist, and prefers a key when one is given.
+  - CSV only. The JSON export already tells the importer to create epics first, so a step there is refused as a 400
+    rather than accepted and ignored.
+  - `checkJiraCsv` now takes the step and checks each file by its own rules, so a children file whose Parent held an
+    in-file id instead of a Jira key would fail.
+  - Not done: no UI. The option is reachable on the API only, so the PM flow is two requests, not two buttons.
+  - **2026-11-30, tested against the real Jira at last — and the single file carries the hierarchy, so the
+    fallback was not needed here.** A 3-row probe (epic → story → sub-task) imported into the company-managed test
+    project PET with the correct field mapping produced the full three levels: PET-31's breadcrumb reads
+    `PET-30 / PET-31` and its Subtasks panel lists PET-32. The earlier flat result was **my own mis-mapping**, not
+    Jira: the wizard offers legacy aliases (`Issue ID`, `Parent ID`, `Issue Type`) which it accepts silently while
+    building nothing; the hierarchy fields are `Work item Id`, `Parent` and `Work type`.
+  - This does not make PF-054 wrong, and the code stays: the premise above is about *other* sites and about
+    team-managed projects, where the link genuinely cannot be made by CSV, and JRACLOUD-92272 is still open. What
+    it changes is the **default advice**. The single file with the right mapping is the path to document and try
+    first; the two-step is the fallback for when a site or a team-managed project refuses it. Shipping the split
+    as the normal route would hand every user two requests to solve a problem most of them do not have.
+  - Still unverified: the two-step files themselves have never been imported, because the single file succeeded
+    and importing them would only have created duplicates. The `all` file's byte-identity with the pre-split
+    export *is* verified (`cmp` against a baseline generated before the split).
 - [x] **PF-056 — Requirement history view** · Depends on: PF-053
   - On the discovery page, show each requirement's versions side by side (v1 → v2 wording, evidence, the change
     request and reason), like the PRD's version compare.

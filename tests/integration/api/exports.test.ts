@@ -96,6 +96,60 @@ describe("Jira export (PF-050)", () => {
     expect(rows.length).toBe(o.plan.items.length);
   });
 
+  it("splits into an epics file and a children file, each valid on its own (PF-054)", async () => {
+    const { projectId } = await withApproved(3);
+
+    const first = await exportJira(projectId, { format: "csv", target: "cloud", step: "epics" });
+    expect(first.headers.get("content-disposition")).toContain("-jira-cloud-epics.csv");
+    const epicsCsv = await first.text();
+    expect(checkJiraCsv(epicsCsv, "cloud", "Sub-task", "epics")).toEqual([]);
+    const epicRows = parseCsv(epicsCsv).slice(1);
+    expect(epicRows.length).toBeGreaterThan(0);
+    expect(epicRows.every((r) => r[2] === "Epic")).toBe(true);
+
+    // Step 2 before the keys are known: Parent is blank for the PM to paste into.
+    const blank = await exportJira(projectId, { format: "csv", target: "cloud", step: "children" });
+    expect(blank.headers.get("content-disposition")).toContain("-jira-cloud-children.csv");
+    const blankCsv = await blank.text();
+    expect(checkJiraCsv(blankCsv, "cloud", "Sub-task", "children")).toEqual([]);
+    const [blankHeader, ...blankRows] = parseCsv(blankCsv);
+    expect(blankHeader).toContain("ProductForge Epic");
+    expect(blankRows.some((r) => r[2] === "Epic")).toBe(false);
+    const hint = blankHeader!.indexOf("ProductForge Epic");
+    const storyRows = blankRows.filter((r) => r[2] === "Story");
+    expect(storyRows.length).toBe(3);
+    expect(storyRows.every((r) => r[1] === "")).toBe(true);
+    expect(storyRows.every((r) => /^EP-\d+$/.test(r[hint]!))).toBe(true);
+
+    // And again once Jira has given the epics their keys.
+    const epicRefs = [...new Set(storyRows.map((r) => r[hint]!))];
+    const epicKeys = Object.fromEntries(epicRefs.map((ref, n) => [ref, `ABC-${n + 10}`]));
+    const keyed = await exportJira(projectId, {
+      format: "csv",
+      target: "cloud",
+      step: "children",
+      epicKeys,
+    });
+    const keyedCsv = await keyed.text();
+    expect(checkJiraCsv(keyedCsv, "cloud", "Sub-task", "children")).toEqual([]);
+    const keyedRows = parseCsv(keyedCsv).slice(1);
+    for (const row of keyedRows.filter((r) => r[2] === "Story"))
+      expect(row[1]).toBe(epicKeys[row[hint]!]);
+    // Every approved story carries a key, so nothing is left to paste by hand.
+    expect(keyedRows.filter((r) => r[2] === "Story" && !r[1]).length).toBe(0);
+  });
+
+  it("refuses the split for JSON, which already creates epics before their stories", async () => {
+    const { projectId } = await withApproved(1);
+    const res = await exportJira(projectId, { format: "json", step: "epics" });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe("VALIDATION_ERROR");
+    expect(body.error.message).toContain("two-step split is for CSV");
+    // The single-file JSON still works.
+    expect((await exportJira(projectId, { format: "json" })).status).toBe(200);
+  });
+
   it("writes Epic Name / Epic Link for Jira Data Center, and honours the options", async () => {
     const { projectId } = await withApproved(4);
     const dc = await (
