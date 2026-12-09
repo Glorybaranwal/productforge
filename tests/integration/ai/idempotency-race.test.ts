@@ -89,7 +89,13 @@ describe("PF-104: one key, one run (CLAUDE.md §8)", () => {
     ]);
     // Three stages at most, once — not six.
     expect((await runCount()) - before).toBeLessThanOrEqual(3);
-    expect(b.runs.map((r) => r.id)).toEqual(a.runs.map((r) => r.id));
+    // Whichever call lost the race replays the winner's reserved ids, and `load` hands back only
+    // the runs that exist yet — so mid-flight the loser sees a prefix, not always all three. The
+    // invariant is that neither call invented a run of its own (PF-110 covers the prefix itself).
+    const ids = (r: { runs: { id: string }[] }) => r.runs.map((x) => x.id);
+    const [longer, shorter] = ids(a).length >= ids(b).length ? [ids(a), ids(b)] : [ids(b), ids(a)];
+    expect(shorter.length).toBeGreaterThan(0);
+    expect(longer.slice(0, shorter.length)).toEqual(shorter);
     expect(await keyCount()).toBe(1);
   });
 
