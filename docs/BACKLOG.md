@@ -387,6 +387,44 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
   - *2026-11-20:* Playwright config (demo mode, port 3100) + J1 (project, dumb-user and CSP checks) and J2
     (discovery) specs written. *2026-11-22:* `@playwright/test` 1.65.1 added; J1 + J2 pass on the developer's Mac
     (`pnpm test:e2e`, demo mode). Left: J3–J8 from the test plan.
+  - *2026-12-01:* **the whole pipeline was walked by hand** in the browser against a demo-mode dev server, which
+    had never been possible before: project → sources → discovery → clarify → re-run → Gate 1 → PRD → Gate 2 →
+    backlog → Gate 3 → traceability → sprint plan → Jira CSV. Everything held. Worth recording from the walk:
+    the clarify loop really feeds back (run 1 gave 12 requirements, run 2 gave 15 after answers and
+    assumptions); Gate 1 refuses while a question is open, and re-running raised a *new* question that had to be
+    resolved before it would pass; approving removes Edit/Reject from the requirements and turns the PRD's
+    actions into "Edit as version 2", so ADR-006 is visible in the UI and not just in the database; traceability
+    scored 100% with 14/14 on all five links and correctly left the one open question out of the count rather
+    than quietly counting it; the planner filled sprint 1 to exactly 25/25 points; the CSV came out at 272 lines
+    with the `Issue ID / Parent / Issue Type` header PF-050 settled.
+  - *2026-12-01, later:* **J3–J8 written** from that walk — `j3-gates`, `j4-prd`, `j5-backlog`,
+    `j6-traceability`, `j7-sprints`, `j8-export`, plus `throughGate1/2/3` helpers. The walk is what made them
+    worth writing rather than guessing: `resolveAllQuestions` is a loop, not a count, because a re-run raises
+    new questions; the sprint assertion compares a sprint's points against its **own capacity**, not the team
+    velocity, because capacity can be lowered for a holiday; Gate 3 approves only *ready* stories, so the spec
+    does not demand that every story end approved.
+  - **Never executed.** Playwright cannot run in Claude's environment (no browser binaries, no network to
+    fetch them), so `pnpm test:e2e` on the developer's Mac is their first run.
+  - *2026-12-01, later still:* two of the specs could have passed **vacuously**, and the way that surfaced is
+    worth recording. A live check of their assertions was run against the demo server, and the server flipped
+    back to Postgres mode mid-run, so every fetch came back unauthorised — yet the check still reported
+    `withStory === required: true`, because `undefined === undefined` is true. The same shape was in the spec:
+    `expect(trace.coverage.withStory).toBe(trace.coverage.required)` passes against a response with no coverage
+    at all, and `for (const story of approved)` in the export spec is a no-op when nothing is approved. Both now
+    assert a real count first. A test that cannot fail is worse than no test, because it reports safety.
+  - *Static check, since the specs cannot be run:* every button label and banner the specs select on was
+    grepped against `components/` and `app/`. Twelve matched. Two did not, and both were worth the look —
+    `Edit as version 2` is built as `Edit as version ${version + 1}` (fine, Playwright's name option matches
+    a substring), and the unapplied-answers banner is `{n} answer{s} not applied yet`, which renders
+    **singular** when exactly one is pending. The regex was `/answers not applied yet/`, so it would have
+    missed that case; it is now `/not applied yet/`. Three mistakes were caught
+    before handover by checking the source rather than trusting the walk: the sprint board returns
+    `settings.velocity` and per-sprint `capacity`/`stories`, not a top-level `velocity` and `storyCodes`; the
+    traceability score is 0–100 with `null` for open questions; and the export route's parameter is `target`,
+    not `edition`, so the Data Center case would have fetched the Cloud file and failed on its own assertion.
+  - *Non-finding, recorded so it is not chased again:* the export page sat on "Loading project…" for over 15
+    seconds on first visit. It is a server component, so that is Turbopack compiling the route on demand in dev;
+    a second visit rendered it. Not a product defect.
 - [x] **PF-061 — Role permissions** · Depends on: PF-042
   - Only Owner/Admin/PM approve; Developer/QA edit drafts and comment. Tests per role.
   - *2026-11-20:* `route-matrix.test.ts` calls every write route as Developer and QA: 403 except the 9 member
@@ -422,9 +460,54 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     Vercel's Production environment, production callback in Supabase redirect URLs as `https://<host>/auth/callback?**` (set by hand, not the
     Vercel integration), remove
     `git.deploymentEnabled.main = false` from `vercel.json`, branch protection on `main` (ADR-025).
-- [ ] **PF-065 — README + demo** · Depends on: PF-064
+- [~] **PF-065 — README + demo** · Depends on: PF-064
   - README with screenshots, architecture diagram, eval results; 3–5 min demo script and recording.
+
+  - *2026-12-01:* **done — the demo script and the diagrams.** `docs/DEMO.md` is a four-minute walkthrough
+    written from the hand-walk of the same day, so it carries the numbers a correct run produces (12
+    requirements, then 15 after answers; 9 stories across 5 epics; 100% traceability; sprint 1 at 25/25; a
+    272-line CSV) — which is what lets someone tell a wrong run from a slow one. It ends with a table of the
+    things that look broken and are not, including the first-visit compile pause that fooled me.
+  - The README gained two Mermaid diagrams: the three gates, and the layer rule that the model is only ever
+    called from the server. **Unrendered here** — Mermaid cannot be rendered in this environment — so they are
+    worth one look on GitHub.
+  - *2026-12-01, later:* **screenshots done.** Five captures in `docs/images/`, taken from a real demo-mode
+    run at a 1280-wide viewport: the project pipeline with all seven steps showing their live badges, discovery
+    with evidence labels and source quotes beside the Gate 1 panel, the backlog with coverage, the traceability
+    matrix at 100%, and the two planned sprints. The project behind them was rebuilt through the API rather
+    than by clicking — three calls instead of twenty — which is also a decent smoke test of the routes.
+  - **Left:** the screen recording, and the eval results, which need PF-063's model run.
 - [ ] **PF-066 — Major dependency upgrades** · Depends on: PF-016
+
+- [~] **PF-066 — Major dependency upgrades** · Depends on: PF-016
+  - *2026-12-09, vitest 4 → 5 surveyed against this repo (branch `m0-vitest-5`).* Vitest 5.0 shipped 3 Sep
+    2026; 5.0.2 is current. It needs **Node >= 22.12** and **Vite >= 6.4**, moves `vite` from a direct
+    dependency to a peer, and relocates reporter output, attachments and blob reports to `.vitest/`.
+  - **What this repo actually hits: almost none of it.** `.nvmrc` is `22`, which resolves above the floor.
+    Every `vi.mock` is already top-level. The repo uses no `sequential`, no `expect.poll`, no `bench()`, no
+    `toThrow('')` and no coverage plugin, so those breaking changes do not apply. pnpm 10 installs peers
+    automatically and there is no `.npmrc` turning that off, so `vite` needs no explicit entry.
+  - **The one real change is `clearMocks` defaulting to true** — `vi.clearAllMocks()` now runs before each
+    test. Call history no longer accumulates across tests in a file; implementations from a `vi.mock` factory
+    survive. Two suites already clear mocks by hand, so for them it is redundant rather than breaking.
+  - **Done:** vitest is on `^5.1.2`; `pnpm test` reports 849/850 with 1 skipped. The lockfile diff touched
+    only vitest's own internals (obug, tinybench, tinyrainbow, magic-string, pathe, siginfo, stackback,
+    why-is-node-running) — no other dependency moved, zod included. Not one test needed a change for
+    `clearMocks`.
+  - **The single failure was ours, not the upgrade's.** `jira-csv-attacks.test.ts` asked the Jira export for
+    `step: "stories"`, which has never been a value of `JIRA_STEPS` (`all` | `epics` | `children`). It passed
+    because `z.object` strips unknown keys: until PF-054 added `step` and `epicKeys` to `JiraExportOptions`
+    this morning, zod dropped both silently, the export ran with no epic keys, and the test's two negative
+    assertions held for the wrong reason. PF-054 made `step` an enum, which rejects instead of stripping, so
+    the vacuous pass turned into a loud failure. Fixed to `children` and given the positive assertion it
+    lacked (the payload must reach a cell), red-checked by setting `step: "all"`.
+  - **Swept the test tree for the same shape** — every string literal assigned to a field whose schema
+    declares a `z.enum`, checked against that enum's values, across 14 fields. The only hits were
+    deliberate rejection tests (`invalid:` cases in `domain.test.ts`, `format: "xml"` asserting a 400 in
+    `api/exports.test.ts`); the rest were field-name collisions between modules (`kind` in `auth-gate`,
+    `type` as a MIME type, `role` as a Postgres role). No second instance of the bug.
+  - Left: `pnpm build` and `pnpm db:audit` on a machine that can run them.
+  - Still to survey on their own branches (ADR-025): `postgres` 3 → 4 and `@vitejs/plugin-react` 5 → 6.
   - vitest 4 → 5, postgres (driver) 3 → 4, @vitejs/plugin-react 5 → 6: Dependabot skips majors (ADR-025), so each is
     upgraded on its own branch, with release notes read and CI green.
   - **Done when:** all three are on their current major with `pnpm test`, `pnpm build` and `pnpm db:audit` passing.
@@ -1082,6 +1165,19 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     `agent-runs-data` (6/8) fail on shared state between cases and `vi.mock` is unshimmed — harness gaps, not
     product defects; both are green in CI under vitest.
   - **Done when:** 11 cases pass with their controls, `tsc` and `eslint` clean. ✅
+
+- [x] **PF-100 — Attack the untrusted-data boundary** · AI Core (prompts) · branch `m1-prompt-injection` ·
+  Depends on: —
+  - CLAUDE.md §7.8 had never been attacked. Six attacks drive the real `renderPrompt` of the discovery, PRD and
+    QA stages; five landed (`tests/integration/ai/prompt-injection.test.ts`).
+  - **Found and fixed:** a project name with a line break added top-level lines in all six stages; a source's
+    file name closed its tag and opened a second `<source>`; a clarifying question closed `<answers>` early; a
+    story title forged a `<note>` the reviewer never wrote; the PRD's Gate 1 rejects were printed outside every
+    block. One escape list now covers every delimiter, plus `attr` and `headerValue` (ADR-045).
+  - A unit test asserted the forged-note hole was intended behaviour ("leaves an unrelated tag alone"); reversed.
+  - **Done when:** the six attacks pass, benign input renders byte for byte as before (pinned, so the evals stay
+    comparable and the prompts stay at v1), `tsc` and `eslint` clean. ✅
+
 
 ## Later (not scheduled)
 

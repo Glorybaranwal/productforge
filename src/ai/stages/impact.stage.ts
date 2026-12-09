@@ -4,7 +4,7 @@ import { candidateRefs, type Candidates } from "@/src/modules/impact/candidates"
 import { impactRepository } from "@/src/modules/impact/repository";
 import { ImpactOutput, type RequirementSnapshot } from "@/src/modules/impact/schema";
 
-import { block } from "./blocks";
+import { block, headerValue } from "./blocks";
 
 export const impactRules: ((o: ImpactOutput, i: ImpactInput) => string[])[] = [
   (output, input) => {
@@ -77,7 +77,7 @@ export function impactStage(
     },
     renderPrompt(i) {
       return [
-        `Project: ${i.project.name} · ${i.project.domain}`,
+        `Project: ${headerValue(i.project.name)} · ${headerValue(i.project.domain)}`,
         "",
         block(
           "change",

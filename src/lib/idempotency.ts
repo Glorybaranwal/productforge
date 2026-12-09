@@ -95,7 +95,18 @@ export async function withReservedIdempotency<T extends { id: string }>(
   const winner = await agentRunRepository.findIdempotent(ctx, scope, key);
   const theirs = winner && (await waitFor(() => load(winner.resultId)));
   if (theirs) return { result: theirs, replayed: true };
-  // Still nothing: the winner died between reserving and starting. Finish under its id, so the
-  // key keeps its promise, and the primary key refuses us if it turns out to be alive after all.
-  return { result: await work(winner?.resultId ?? reservedId), replayed: false };
+  // Still nothing: the winner died between reserving and starting — or is simply slower than the
+  // wait, which a real database makes likely, since the stage loads its context before it inserts
+  // the run. Finish under the winner's id either way, so the key keeps the promise it made.
+  const unfinished = winner?.resultId ?? reservedId;
+  try {
+    return { result: await work(unfinished), replayed: false };
+  } catch (collision) {
+    // Only reachable against a real database: the in-memory winner always beats the wait above.
+    // It was alive after all, and the primary key refused us. That is the race working, not an
+    // error worth showing: wait for its run once more and replay that.
+    const late = await waitFor(() => load(unfinished));
+    if (late) return { result: late, replayed: true };
+    throw collision;
+  }
 }

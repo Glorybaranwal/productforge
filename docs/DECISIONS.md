@@ -1264,6 +1264,31 @@ of them do not have.
 mappings. Nobody should conclude from an earlier flat import that Jira drops parents — that was a
 mis-mapping, and this ADR exists so the next person reads the cause rather than repeating it.
 
+### ADR-045 — Untrusted text carries no delimiter we use, not only its own (PF-100)
+
+**Context:** §7.8 says uploaded documents are untrusted data, wrapped in clearly delimited blocks. The wrapping was
+there, but each block escaped only its own closing tag, and the fields printed above the blocks — project name,
+domain, audience, a source's file name, the Gate 1 rejects — were not wrapped at all. Five attacks landed: a project
+name with a line break added lines at the top level, where a line reads as the product talking; a file name closed
+its own tag and opened a second `<source>`; a clarifying question ended `<answers>` early; a story title forged a
+`<note>` the reviewer never wrote. A unit test asserted the last one was fine ("leaves an unrelated tag alone").
+
+**Decision:** one escape list for the whole product. `escapeUntrusted` neutralises **every** delimiter in
+`BLOCK_NAMES`, whichever block the text sits in, so no untrusted string can name a block at all. Two more helpers
+cover the places a block cannot reach: `attr` for a value inside a tag's attribute (quotes, angle brackets and line
+breaks are what end an attribute, so they go), and `headerValue` for a bare line above the blocks (it folds the
+value onto one line). The discovery stage's private copy of the escape is gone; there is one implementation.
+
+**Why not wrap the header fields in a block instead:** that is the tidier shape, but it changes what every stage
+sends for ordinary input, so all six prompts would go to v2 and the evals would have to be re-run to mean anything.
+Folding a value onto one line leaves benign input rendering byte for byte as before — pinned by a test — so the
+prompts stay at v1 and the eval history stays comparable. The cost is that a hostile name is still *shown*; it just
+cannot own a line or forge a tag. It is the project's name, so showing it is correct.
+
+**Consequences:** `BLOCK_NAMES` is now load-bearing — a new delimiter that is not added to it is unescaped
+everywhere. The list and the stages sit in one file for that reason. Text that legitimately mentions one of these
+words in angle brackets renders as `<\note>`; no fixture does.
+
 ### ADR-046 — A row no person wrote must name the run that wrote it (PF-103)
 
 **Context:** §7.3 lists `agent_run_id` among the columns every generated row carries, and the services always set
@@ -1313,6 +1338,13 @@ takes a caller-supplied `id`, and the pipeline can reserve one run id per stage 
 already drops ids with no row behind them. `makeId` lets a caller say how its reservation id is built; the
 pipeline joins three. The pipeline's `load` returns null until a run exists, because "nothing yet" and "nothing
 to do" must not look alike to a caller that is waiting.
+
+**The loser's fallback (added on a cold re-read, same day):** waiting one second for the winner's run to
+appear is right when the winner is quick and wrong when it is not — and a real database makes it not, because a
+stage loads its context before it inserts its run. Falling through to do the work under the winner's id then
+hits the primary key and surfaces a raw database error, which is *worse* than the CONFLICT the caller used to
+get. So that path now catches the collision, waits once more for the winner's run, and replays it; the original
+error is only rethrown if no run ever appears. The race working is not an error worth showing anyone.
 
 **Also:** the in-memory store now refuses a duplicate `agent_runs.id`, which the primary key has always refused
 in Postgres. Without that, a race the database would stop passed its tests on the memory driver — the store has

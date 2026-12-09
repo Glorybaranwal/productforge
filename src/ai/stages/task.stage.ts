@@ -6,7 +6,7 @@ import { backlogRepository } from "@/src/modules/stories/repository";
 import { formatCode, nextNumber } from "@/src/modules/stories/schema";
 import { loadBacklog, requireGate2 } from "@/src/modules/stories/state";
 
-import { block } from "./blocks";
+import { block, headerValue } from "./blocks";
 import {
   projectRef,
   renderStories,
@@ -60,7 +60,7 @@ export function taskStage(options: ChildStageOptions = {}): Stage<TaskInput, Tas
 
     renderPrompt(input) {
       return [
-        `Project: ${input.project.name} · ${input.project.domain} · for ${input.project.audience}`,
+        `Project: ${headerValue(input.project.name)} · ${headerValue(input.project.domain)} · for ${headerValue(input.project.audience)}`,
         `Team: ${input.project.teamSize} people · ${input.project.sprintLengthDays}-day sprints`,
         "",
         block("stories", renderStories(input.stories)),
