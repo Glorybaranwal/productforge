@@ -736,6 +736,10 @@
         "epics_code_format": {
           "name": "epics_code_format",
           "value": "\"epics\".\"code\" ~ '^EP-[0-9]{2,}$'"
+        },
+        "epics_origin_has_run": {
+          "name": "epics_origin_has_run",
+          "value": "\"epics\".\"origin\" = 'human' or \"epics\".\"agent_run_id\" is not null"
         }
       },
       "isRLSEnabled": true
@@ -1092,6 +1096,10 @@
         "stories_requirements_linked": {
           "name": "stories_requirements_linked",
           "value": "cardinality(\"stories\".\"requirement_codes\") >= 1"
+        },
+        "stories_origin_has_run": {
+          "name": "stories_origin_has_run",
+          "value": "\"stories\".\"origin\" = 'human' or \"stories\".\"agent_run_id\" is not null"
         }
       },
       "isRLSEnabled": true
@@ -1337,7 +1345,12 @@
           "using": "private.is_member(\"acceptance_criteria\".\"workspace_id\") and (\"acceptance_criteria\".\"status\" = 'DRAFT' or (private.has_role(\"acceptance_criteria\".\"workspace_id\", array['owner', 'admin', 'pm']) and \"acceptance_criteria\".\"status\" <> 'APPROVED'))"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "acceptance_criteria_origin_has_run": {
+          "name": "acceptance_criteria_origin_has_run",
+          "value": "\"acceptance_criteria\".\"origin\" = 'human' or \"acceptance_criteria\".\"agent_run_id\" is not null"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.technical_tasks": {
@@ -1594,6 +1607,10 @@
         "technical_tasks_hours": {
           "name": "technical_tasks_hours",
           "value": "\"technical_tasks\".\"estimate_hours\" between 0.5 and 40"
+        },
+        "technical_tasks_origin_has_run": {
+          "name": "technical_tasks_origin_has_run",
+          "value": "\"technical_tasks\".\"origin\" = 'human' or \"technical_tasks\".\"agent_run_id\" is not null"
         }
       },
       "isRLSEnabled": true
@@ -2131,18 +2148,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "completed_points": {
-          "name": "completed_points",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2247,14 +2252,6 @@
         "sprints_capacity": {
           "name": "sprints_capacity",
           "value": "\"sprints\".\"capacity_points\" between 0 and 500"
-        },
-        "sprints_closed_together": {
-          "name": "sprints_closed_together",
-          "value": "(\"sprints\".\"closed_at\" is null) = (\"sprints\".\"completed_points\" is null)"
-        },
-        "sprints_completed_points": {
-          "name": "sprints_completed_points",
-          "value": "\"sprints\".\"completed_points\" is null or \"sprints\".\"completed_points\" >= 0"
         }
       },
       "isRLSEnabled": true
@@ -2663,6 +2660,10 @@
         "prds_version_positive": {
           "name": "prds_version_positive",
           "value": "\"prds\".\"version\" > 0"
+        },
+        "prds_origin_has_run": {
+          "name": "prds_origin_has_run",
+          "value": "\"prds\".\"origin\" = 'human' or \"prds\".\"agent_run_id\" is not null"
         }
       },
       "isRLSEnabled": true
@@ -3108,6 +3109,10 @@
         "requirements_text_length": {
           "name": "requirements_text_length",
           "value": "length(\"requirements\".\"text\") between 1 and 2000"
+        },
+        "requirements_origin_has_run": {
+          "name": "requirements_origin_has_run",
+          "value": "\"requirements\".\"origin\" = 'human' or \"requirements\".\"agent_run_id\" is not null"
         }
       },
       "isRLSEnabled": true
@@ -4298,6 +4303,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "61b134b6-d639-4bed-8856-265d7a396ad2",
+  "id": "3d77ed05-61b9-4dac-815a-ce8eedf57638",
   "prevId": "be4ce191-b40e-4cc0-b595-2ce366ebb625"
 }

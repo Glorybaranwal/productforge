@@ -1,8 +1,8 @@
 import type { StageDeps } from "@/src/ai/orchestrator/run-stage";
 import { MANAGER_ROLES, requireRole } from "@/src/lib/auth";
 import { AppError, parseOrThrow } from "@/src/lib/errors";
-import { withIdempotency } from "@/src/lib/idempotency";
-import { newId, nowIso } from "@/src/lib/ids";
+import { withReservedIdempotency } from "@/src/lib/idempotency";
+import { nowIso } from "@/src/lib/ids";
 import { requirementRepository } from "@/src/modules/requirements/repository";
 import type { WorkspaceContext } from "@/src/modules/workspaces/schema";
 
@@ -79,11 +79,11 @@ export async function proposeChange(
   requireRole(ctx.role, MANAGER_ROLES, "propose requirement changes");
   const p = parseOrThrow(ChangeProposal, input);
   const ws = ctx.workspace.id;
-  const { result: change, replayed } = await withIdempotency<RequirementChange>(
+  const { result: change, replayed } = await withReservedIdempotency<RequirementChange>(
     ctx,
     `change:${projectId}`,
     idempotencyKey,
-    async () => {
+    async (reservedId) => {
       const { b, rows, plan, gate1Passed } = await load(ctx, projectId);
       if (!gate1Passed)
         throw new AppError(
@@ -129,7 +129,7 @@ export async function proposeChange(
       }
       const candidates = candidatesFor({ kind: p.kind, requirementCode: code }, b, plan);
       const row = await impactRepository.insert(ctx, {
-        id: newId(),
+        id: reservedId,
         workspaceId: ws,
         projectId,
         kind: p.kind,

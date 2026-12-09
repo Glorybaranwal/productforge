@@ -1,0 +1,4 @@
+Issue ID,Parent,Issue Type,Summary,Description,Priority,Story Points,Original Estimate,Labels,Labels,Labels
+101,,Epic,HIERARCHY TEST epic,Parent-mapping probe.,,,,productforge,,
+102,101,Story,HIERARCHY TEST story,Should sit under the epic.,Medium,3,,productforge,,
+103,102,Sub-task,HIERARCHY TEST subtask,Should sit under the story.,,,3600,productforge,,

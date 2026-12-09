@@ -68,6 +68,8 @@ export const prds = pgTable(
       .on(t.workspaceId, t.projectId)
       .where(sql`${t.status} = 'DRAFT'`),
     index("prds_project_idx").on(t.workspaceId, t.projectId),
+    // Rule 3: a row no person wrote must name the run that did (PF-103).
+    check("prds_origin_has_run", sql`${t.origin} = 'human' or ${t.agentRunId} is not null`),
     check("prds_status", sql`${t.status} in ('DRAFT', 'APPROVED')`),
     check("prds_version_positive", sql`${t.version} > 0`),
     pgPolicy("prds_select_member", {

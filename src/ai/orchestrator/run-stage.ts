@@ -40,6 +40,8 @@ export async function runStage<I, O>(
   stage: Stage<I, O>,
   sc: StageContext,
   deps: StageDeps = {},
+  /** The run's id, when the caller reserved it before starting (PF-104). */
+  runId?: string,
 ): Promise<AgentRun> {
   const llm = deps.llm ?? getLLMClient();
   const events: RunEvent[] = [];
@@ -55,7 +57,7 @@ export async function runStage<I, O>(
 
   // Refused with CONFLICT while this stage is already running for the project (ADR-027).
   let run = await agentRunRepository.insert(sc.ctx, {
-    id: newId(),
+    id: runId ?? newId(),
     workspaceId: sc.ctx.workspace.id,
     projectId: sc.projectId,
     stage: stage.name,
