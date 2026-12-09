@@ -1079,3 +1079,19 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     requirements, sources, sprints, prd, impact, api-keys) still strip. Each needs checking that no caller
     relies on a key being dropped — a PATCH body echoed back from a GET is the case to look for — so they are
     not worth one sweeping change.
+
+- [ ] **PF-110 — A replayed pipeline can hand back fewer run ids than it will create** · AI Core ·
+  Depends on: —
+  - Double-clicking Generate backlog: the loser of the key race replays the winner's three reserved
+    ids, but `idempotentPipeline`'s `load` returns only the runs that exist at that moment, so
+    mid-flight it answers with a prefix. CI saw one run of three, and two of three, on the same code.
+  - No double spend and no lost data — the key still holds, and the winner's remaining stages run and
+    are saved. The cost is that the second caller is told about fewer runs than are happening, so a
+    page following those ids shows an incomplete pipeline.
+  - **Why it is not a one-line fix:** `load` cannot tell "between stages" from "finished with fewer
+    runs", because `runPipeline` legitimately returns 1-3 runs — it stops at the first failed run and
+    skips stages with nothing pending. Telling them apart needs a completion marker the loser can
+    read (a `completed_at` on the idempotency record, or returning reserved ids rather than rows and
+    letting the page resolve them as they appear). That is a decision, hence an ADR, not a patch.
+  - **Done when:** a replay returns every id the winner reserved, or an explicitly in-flight answer,
+    and the double-click test can assert exact equality again rather than a prefix.
