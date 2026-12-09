@@ -1067,3 +1067,15 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
 
 - Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·
   domain templates · analytics · queue worker for long jobs (Redis/BullMQ)
+
+- [x] **PF-109 — Reject unknown keys at the export boundary** · Module 5 (exports) ·
+  branch `m5-export-strict-options` · Depends on: —
+  - A key the schema does not declare was stripped in silence, so a typo'd option produced a successful export
+    that ignored it — and let a test ask for a `step` the enum never had and pass for three weeks (ADR-048).
+  - **Done:** `JiraExportOptions` is a `z.strictObject`; an undeclared key is a 400 naming the field.
+    `JiraExportQuery` stays lenient so junk URL parameters are still ignored, and the GET/POST parity test
+    still passes. Red-checked: the new assertion fails with `z.object` restored.
+  - **Left, deliberately:** the other thirteen `parseOrThrow` sites at the request boundary (projects,
+    requirements, sources, sprints, prd, impact, api-keys) still strip. Each needs checking that no caller
+    relies on a key being dropped — a PATCH body echoed back from a GET is the case to look for — so they are
+    not worth one sweeping change.

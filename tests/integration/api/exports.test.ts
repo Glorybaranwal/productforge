@@ -166,6 +166,8 @@ describe("Jira export (PF-050)", () => {
     expect(parseCsv(noTasks).some((r) => r[2] === "Sub-task")).toBe(false);
     expect((await exportJira(projectId, { subtaskType: " " })).status).toBe(400);
     expect((await exportJira(projectId, { format: "xml" })).status).toBe(400);
+    // A typo'd option name used to be stripped in silence and the export ran without it (PF-109).
+    expect((await exportJira(projectId, { epicKey: { "EP-01": "ABC-1" } })).status).toBe(400);
   });
 
   it("exports JSON in Jira REST shapes, nested epic → story → sub-task", async () => {
