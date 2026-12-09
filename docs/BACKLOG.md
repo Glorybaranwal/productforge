@@ -717,93 +717,24 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Follow-up: a pool-level `statement_timeout` on the admin client in place of the 2 s client-side race, so an
     abandoned counter query cannot retain its pooled connection. Needs a run to see what a cap would do to
     `db:audit` and `db:check`, which share that pool.
+- [x] **PF-090 — Scan the client bundle for secrets in CI (SEC-04)** · Module 0 (platform) · branch `m0-bundle-scan` ·
+      Depends on: PF-016
+  - SEC-04 asks that AI and service keys never reach the browser, checked by a CI step that scans the client bundle.
+    The architecture already keeps server-only code out of the client graph, but nothing checked the result: one
+    mis-named `NEXT_PUBLIC_`, or an import dragging a server module into a client component, would ship a key to
+    every visitor and no test would notice.
+  - `pnpm scan:client` walks `.next/static` after `pnpm build` and fails on key-shaped values: OpenAI keys, JWTs,
+    ProductForge keys, Supabase secret keys, database URLs carrying a password, and the `service_role` role name.
+    Source maps are scanned too, since they are served and carry the original text.
+  - Values only, never variable names: a bundle legitimately mentions `OPENAI_API_KEY` in a thrown message, while the
+    value has no reason to be there. Each pattern is guarded so it cannot fire inside a longer identifier — a
+    minified `.disk-aaaa…` class is not an OpenAI key. Findings are reported masked, with the file and line.
+  - No allow-list: this codebase has no browser Supabase client (ADR-023), so even a public anon JWT in the bundle is
+    worth a look. An empty or missing `.next/static` fails the step rather than passing silently, so a broken build
+    cannot look like a clean one.
+  - **Done when:** CI fails if a key-shaped value is in the client bundle, and the detector has tests. Both done
+    2026-11-30; the scanner was also run against a real local build (27 files) and reported nothing.
 
-- [x] **PF-103 — Attack the provenance rule in the database (§7.3)** · M3 Stories / M0 Platform ·
-  branch `m3-provenance` · Depends on: —
-  - Rules 5, 6 and 7 were attacked at the service layer by PF-094. This asks the other question: what would
-    the **database** accept from a path that forgets? `tests/integration/db/provenance.test.ts`, under real RLS
-    on PGlite, 6 cases.
-  - **Held already:** rule 5 is a real constraint (`cardinality(requirement_codes) >= 1`), and the composite
-    foreign keys refuse a run or a parent story belonging to another workspace.
-  - **Found:** `origin = 'ai'` with `agent_run_id` null inserted happily. Rule 3 was the service layer's habit,
-    not an invariant — the next bulk write or repair script would leave rows nothing can trace to a run.
-  - **Fixed:** migration 0014 adds `origin = 'human' or agent_run_id is not null` to all six tables carrying
-    both columns, with `ai_edited` on the strict side (ADR-046). Controls pin that a hand-written row, which has
-    no run by definition, is still accepted. All 132 database tests pass unchanged.
-  - **Known gap, left open deliberately:** `requirement_codes` are free text; the database checks only that the
-    list is non-empty, not that the codes resolve to requirements of that project. The service checks it.
-  - **Numbering:** this is `0014` on this branch, and PR #23 also has an `0014`. Whichever merges second
-    renumbers and re-runs `pnpm db:generate`. Each chain is internally correct meanwhile.
-  - **Done when:** the attack is refused, a human row is still accepted, the database suite is green. ✅
-
-- [x] **PF-104 — Attack the Idempotency-Key promise (§8)** · AI Core · branch `m3-provenance` · Depends on: —
-  - `tests/integration/ai/idempotency-race.test.ts`: two controls (the same key twice in sequence replays; two
-    keys are two runs) and the attack — the same key on two requests in flight.
-  - **Found:** both requests read "no record", both generated. `runStage`'s already-running guard (ADR-027)
-    masks this with a slow model by failing the second with CONFLICT, but a quick stage or a second instance
-    produces a real second run. The contract — a repeated key returns the first result — held in neither case.
-  - **Fixed** for discovery and the PRD with `withReservedIdempotency`: the key is reserved first, carrying the
-    id the run will be created with, so the primary key decides the race and the loser gets the winner's run
-    back, in flight or done (ADR-047).
-  - **Also:** the memory store now refuses a duplicate `agent_runs.id`, as the primary key always did in
-    Postgres. Without it the race passed on the memory driver — a stand-in that is laxer than the real thing
-    makes its tests prove less than they look like they prove.
-
-- [x] **PF-105 — Reserve idempotency for the backlog pipeline and change proposals** · AI Core ·
-  branch `m3-provenance` · Depends on: PF-104
-  - PF-104 assumed these needed a nullable `result_id` and a migration, because neither can name its result
-    id before doing the work. Checking rather than assuming found a cheaper route: `RequirementChange` already
-    takes a caller-supplied `id`, and the pipeline can reserve one run id per stage it *may* run, because
-    `load` already drops ids with no row behind them — a stage that never runs costs nothing.
-  - So `withReservedIdempotency` gained a `makeId` hook. The pipeline reserves three ids and joins them, the
-    change proposal reserves the id its row will be inserted with. No migration.
-  - One care point: the pipeline's `load` now returns **null** until a run exists, rather than an empty
-    result. Telling "nothing yet" from "nothing to do" is what lets a loser wait instead of reporting that
-    nothing happened. A pipeline with no stage to run is a no-op, so repeating that costs nothing.
-  - Red-checked: both new cases fail against the old code and pass against the new.
-  - **Done when:** the race test passes for `generateBacklog` and `proposeChange`. ✅
-
-- [x] **PF-106 — Attack the failed-run path (§7.2)** · AI Core · branch `m3-provenance` · Depends on: —
-  - §7.2 hides three promises in one sentence: nothing is written, the retry is *told what was wrong*, and the
-    run is marked failed. `tests/integration/ai/failed-run.test.ts` drives the **real** discovery stage with a
-    stubbed model, so the real business rules decide, 5 cases.
-  - The sharp one: a requirement labelled `EXPLICIT` whose `sourceQuote` appears in no source. It is valid
-    JSON and a lie about evidence, which is the product's whole claim. Refused twice, nothing written, and the
-    retry's feedback names the rule that failed.
-  - **No defect found.** The controls make that mean something: the same output with a quote really in the
-    source is saved; a retry that lands writes once, not twice; and a fresh run after a failed one still works,
-    so a failure leaves nothing poisoned behind it.
-  - **Done when:** 5 cases pass with their controls. ✅
-
-- [x] **PF-107 — Measure the traceability matrix at size** · M6 Intelligence · branch `m3-provenance` ·
-  Depends on: —
-  - The Performance sheet's "Traceability query (200 stories) ≤ 500 ms" had sat unmeasured since it was
-    written, and 16 of its 17 rows still do. `tests/integration/traceability/scale.test.ts` clones the seeded
-    backlog to 50 and then 200 stories and times the real `getTraceability`.
-  - **Measured: 2.6 ms at 50 stories, 11.1 ms at 200 — a 4.2x cost for 4x the data, so linear.** The test
-    asserts the ratio, not the milliseconds: shape travels between machines, absolute times do not.
-  - **What that settles:** the matrix itself is not the risk. `loadBacklog` issues a fixed five reads whatever
-    the backlog's size and then runs a pure function over the result, so nothing here scans per story. What is
-    left of the 500 ms is database round-trips, five of them, which PF-064 can measure for real.
-  - **Done when:** a 200-story matrix builds and growth is no worse than linear. ✅
-
-- [x] **PF-108 — Check the security headers against a running server** · M0 Platform ·
-  branch `m3-provenance` · Depends on: —
-  - SEC-18 and PF-019 had only ever been asserted in-process. The dev server was running on the developer's
-    Mac and the browser pane could reach it, so the headers were read off a real response for the first time.
-  - **Measured on `GET /login`:** a CSP carrying a per-request nonce with `strict-dynamic`, `object-src 'none'`,
-    `base-uri 'self'`, `frame-ancestors 'none'`; `X-Frame-Options: DENY`; `X-Content-Type-Options: nosniff`;
-    `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Policy`; `Cross-Origin-Opener-Policy`.
-    Three loads gave three different nonces, so PF-019's nonce is genuinely per request and not a constant
-    that merely looks like one.
-  - **Two things that look like gaps and are not:** `script-src` carried `'unsafe-eval'` and there was no HSTS.
-    Both are dev-only by construction — `src/lib/csp.ts` adds `'unsafe-eval'` and `ws: wss:` only when
-    `NODE_ENV !== "production"`, and `next.config.ts` adds
-    `Strict-Transport-Security: max-age=63072000; includeSubDomains` only when it is. Checking the code rather
-    than reporting the live response was the difference between a finding and a false alarm.
-  - **Left for SEC-18:** the same read against the production URL, which is what the row asks for and what only
-    the deploy can give. `preload` is deliberately absent from HSTS — it is a one-way door.
-  - **Done when:** the headers are read from a real response and every absence is explained. ✅
 
 ## Later (not scheduled)
 
