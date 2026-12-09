@@ -25,6 +25,8 @@ import { transact as storeTransact } from "@/src/db/store";
 import { addSource } from "@/src/modules/sources/service";
 import type { WorkspaceContext } from "@/src/modules/workspaces/schema";
 import { BRIEF } from "@/tests/helpers/discovery";
+import { newId, nowIso } from "@/src/lib/ids";
+import { agentRunRepository } from "@/src/modules/agent-runs/repository";
 import { makeContext, resetDb, validProject } from "@/tests/helpers/context";
 
 let ctx: WorkspaceContext;
@@ -109,6 +111,26 @@ describe("PF-104: one key, one run (CLAUDE.md §8)", () => {
     ]);
     expect(await changeCount()).toBe(1);
     expect(b.changeId).toBe(a.changeId);
+  });
+
+  it("ATTACK — a key on record with no run behind it surfaces the error, not a phantom replay", async () => {
+    // A request that reserved the key and died before inserting its run. The next request finishes
+    // the work under the id on record; when that work cannot even start, the error is the answer
+    // and there is no run to hand back. (The lost-race `catch` further down needs a true
+    // interleaving *and* a winner slower than the wait, which the in-memory store cannot stage, so
+    // it stays uncovered here.)
+    const empty = await createProject(ctx, { ...validProject, name: "No sources yet" });
+    await agentRunRepository.saveIdempotent(ctx, {
+      workspaceId: ctx.workspace.id,
+      scope: `discovery:${empty.id}`,
+      key: "reserved-then-died",
+      resultId: newId(),
+      createdAt: nowIso(),
+    });
+    await expect(runDiscovery(ctx, empty.id, "reserved-then-died")).rejects.toThrow(
+      /at least one source/i,
+    );
+    expect(await runCount()).toBe(0);
   });
 
   it("control — the backlog generated once still only happened once on a replay", async () => {
