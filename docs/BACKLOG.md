@@ -424,7 +424,21 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     `git.deploymentEnabled.main = false` from `vercel.json`, branch protection on `main` (ADR-025).
 - [ ] **PF-065 — README + demo** · Depends on: PF-064
   - README with screenshots, architecture diagram, eval results; 3–5 min demo script and recording.
-- [ ] **PF-066 — Major dependency upgrades** · Depends on: PF-016
+- [~] **PF-066 — Major dependency upgrades** · Depends on: PF-016
+  - *2026-12-09, vitest 4 → 5 surveyed against this repo (branch `m0-vitest-5`).* Vitest 5.0 shipped 3 Sep
+    2026; 5.0.2 is current. It needs **Node >= 22.12** and **Vite >= 6.4**, moves `vite` from a direct
+    dependency to a peer, and relocates reporter output, attachments and blob reports to `.vitest/`.
+  - **What this repo actually hits: almost none of it.** `.nvmrc` is `22`, which resolves above the floor.
+    Every `vi.mock` is already top-level. The repo uses no `sequential`, no `expect.poll`, no `bench()`, no
+    `toThrow('')` and no coverage plugin, so those breaking changes do not apply. pnpm 10 installs peers
+    automatically and there is no `.npmrc` turning that off, so `vite` needs no explicit entry.
+  - **The one real change is `clearMocks` defaulting to true** — `vi.clearAllMocks()` now runs before each
+    test. Call history no longer accumulates across tests in a file; implementations from a `vi.mock` factory
+    survive. Two suites already clear mocks by hand, so for them it is redundant rather than breaking.
+  - **Left (needs a machine that can install):** `corepack pnpm add -D vitest@^5.0.2`, which updates
+    `package.json` and `pnpm-lock.yaml` together — CI installs with `--frozen-lockfile`, so a bump without the
+    lockfile fails before it runs a test. Then `pnpm test`, `pnpm build`, `pnpm db:audit`.
+  - Still to survey on their own branches (ADR-025): `postgres` 3 → 4 and `@vitejs/plugin-react` 5 → 6.
   - vitest 4 → 5, postgres (driver) 3 → 4, @vitejs/plugin-react 5 → 6: Dependabot skips majors (ADR-025), so each is
     upgraded on its own branch, with release notes read and CI green.
   - **Done when:** all three are on their current major with `pnpm test`, `pnpm build` and `pnpm db:audit` passing.
