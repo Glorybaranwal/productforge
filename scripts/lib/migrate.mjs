@@ -5,6 +5,16 @@ export function pendingMigrations(journal, lastCreatedAt) {
   return journal.entries.filter((entry) => entry.when > lastCreatedAt).map((entry) => entry.tag);
 }
 
+/**
+ * Recorded timestamps that match no journal entry: the fingerprint of a renumbered migration. Its
+ * record keeps the old timestamp, so the migration looks pending while anything older than that
+ * record looks applied whether it ran or not — which is how 0014 went missing (ADR-050).
+ */
+export function unknownRecords(journal, recordedAts) {
+  const whens = new Set(journal.entries.map((entry) => entry.when));
+  return recordedAts.filter((at) => !whens.has(at));
+}
+
 const FIELDS = ["code", "detail", "hint", "where", "table_name", "constraint_name", "routine"];
 
 /**

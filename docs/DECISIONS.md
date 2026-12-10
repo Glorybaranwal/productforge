@@ -1394,3 +1394,30 @@ column exists to prevent, which is why the policy checks `created_by` rather tha
 the marker makes a *finished* pipeline trustworthy, not a running one visible. Following a stage by id before
 its row exists would close that gap and needs no column; it was the other option considered, and it changes a
 type the UI reads. Rejected for now as the larger change. The wait is marked `shortcut:` in the code.
+
+### ADR-050 — A renumbered migration is repaired in the journal, not by renumbering again (PF-111)
+
+**Context:** `db:migrate` decides what is pending purely by timestamp: each journal entry's `when` against
+the newest `created_at` in `drizzle.__drizzle_migrations`. Resolving PR #23 renumbered the sprint close-out
+migration from 0014 to 0015, which gave it a new `when`. The database had already applied it under the old
+number and recorded `1795250000000`, a timestamp the new journal no longer contained. Two things followed.
+The renamed 0015 looked pending and failed with "column closed_at already exists". Worse, the real
+`0014_origin_has_run` carried an *earlier* `when`, so the rule counted it as applied — and it never ran.
+`db:state` found its six provenance checks missing from production while the journal claimed them present:
+CLAUDE.md §7.3 was a habit rather than an invariant, exactly as that migration's own comment warned.
+
+**Decision:** correct the journal to match what the database actually recorded, rather than renumbering again
+or rewriting applied SQL. The close-out migration's `when` becomes `1795250000000` — the timestamp of the row
+that really is its record — and `0014_origin_has_run` moves to `1795250000001`, just past it, so it becomes
+pending and finally applies. Its `when` now sits after 0015's, which is not a mistake: that is the order the
+two were really applied in, and the snapshot chain is held by `prevId`, not by these timestamps.
+
+**Decision, the part that matters next time:** `db:migrate` now refuses to apply anything when the database
+records a timestamp the journal does not contain, and says to run `db:state`. That stray record is the
+fingerprint of this fault and the only early warning available, since the dangerous half is silent — a
+migration that looks applied because something newer was recorded first. `db:state` reports both sides,
+including whether the objects each migration should have left behind are actually there.
+
+**Consequences:** renumbering a migration is now a two-part change: the file and its journal timestamp. A
+migration must still never be renumbered once applied anywhere other than a developer's own database, because
+the repair needs the old timestamp, and only the record carries it.

@@ -19,6 +19,7 @@
     "eval": "vitest run --config vitest.eval.config.mts",
     "eval:quick": "EVAL_QUICK=1 vitest run --config vitest.eval.config.mts",
     "db:generate": "drizzle-kit generate",
+    "db:state": "node scripts/db-state.mjs",
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:check": "node scripts/db-check.mjs",
     "db:audit": "node scripts/db-audit.mjs",

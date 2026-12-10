@@ -9,7 +9,7 @@ import postgres from "postgres";
 
 import { sslFor } from "../src/db/ssl.mjs";
 
-import { describeDbError, pendingMigrations } from "./lib/migrate.mjs";
+import { describeDbError, pendingMigrations, unknownRecords } from "./lib/migrate.mjs";
 
 const FOLDER = "src/db/migrations";
 
@@ -42,6 +42,17 @@ const sql = postgres(url, {
 let exitCode = 0;
 try {
   const journal = JSON.parse(readFileSync(`${FOLDER}/meta/_journal.json`, "utf8"));
+  const stray = unknownRecords(journal, await recordedAts());
+  if (stray.length) {
+    console.error(
+      `✗ ${host} records ${stray.length} migration(s) this journal does not contain: ${stray.join(", ")}.`,
+    );
+    console.error(
+      "  Run pnpm db:state. Pending is decided by timestamp, so a renumbered migration",
+    );
+    console.error("  looks pending while anything older than its record looks applied either way.");
+    process.exit(1);
+  }
   const pending = pendingMigrations(journal, await lastApplied());
   if (!pending.length) {
     console.log(`✓ ${host}: up to date (${journal.entries.length} migrations)`);
@@ -60,6 +71,17 @@ try {
   await sql.end({ timeout: 5 });
 }
 process.exit(exitCode);
+
+/** The timestamps the database has recorded, newest last. */
+async function recordedAts() {
+  try {
+    const rows = await sql`select created_at from drizzle.__drizzle_migrations order by created_at`;
+    return rows.map((r) => Number(r.created_at));
+  } catch (err) {
+    if (err?.code === "42P01" || err?.code === "3F000") return [];
+    throw err;
+  }
+}
 
 async function lastApplied() {
   try {
