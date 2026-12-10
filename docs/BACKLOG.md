@@ -1269,5 +1269,9 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Red-checked, both rules:** remove `qaRules[0]` and the run *succeeds* with the criterion silently
     dropped — exactly the failure the rule exists to prevent — and only that test fails; remove the
     `missingCriteria` rule and only the two shape tests fail.
-  - **Left:** `selectStories` ignoring non-draft stories is still untested (it needs an approved story
-    to set up), and the stage's prompt rendering stays covered only by the prompt-injection suite.
+  - **Then the seventh case, the one left open at first:** an approved story cannot be handed back to the
+    stage even by explicit id — `selectStories` filters to drafts before it reads `storyIds`, so the request
+    is refused with CONFLICT (CLAUDE.md §7.6). Setting it up needed the whole chain, since Gate 3 will not
+    take a story without criteria and tasks. **Red-checked:** drop the draft filter and the stage accepts it
+    with no refusal, and `replaceChildren` would overwrite a frozen story's criteria.
+  - **Left:** the stage's prompt rendering stays covered only by the prompt-injection suite.

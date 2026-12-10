@@ -16,6 +16,7 @@ import { setLLMClient } from "@/src/ai/llm-client";
 import { runStage } from "@/src/ai/orchestrator/run-stage";
 import { qaStage, type ChildStageOptions } from "@/src/ai/stages/qa.stage";
 import { storyStage } from "@/src/ai/stages/story.stage";
+import { taskStage } from "@/src/ai/stages/task.stage";
 import { transact } from "@/src/db/store";
 import { createProject } from "@/src/modules/projects/service";
 import { approvePrd, generatePrd, getPrdState } from "@/src/modules/prd/service";
@@ -26,6 +27,7 @@ import {
 } from "@/src/modules/requirements/discovery-service";
 import { resolveQuestion } from "@/src/modules/requirements/service";
 import { addSource } from "@/src/modules/sources/service";
+import { approveStory } from "@/src/modules/stories/review";
 import { loadBacklog } from "@/src/modules/stories/state";
 import type { WorkspaceContext } from "@/src/modules/workspaces/schema";
 import { makeContext, resetDb, validProject } from "@/tests/helpers/context";
@@ -155,6 +157,24 @@ describe("PF-118: the QA stage", () => {
     expect((await runQa(criteriaFor(codes))).status).toBe("succeeded");
 
     await expect(runQa(criteriaFor(codes))).rejects.toThrow(/No draft stories need criteria/);
+  });
+
+  it("ATTACK — an approved story cannot be handed back to the stage, even by id", async () => {
+    // Everything a story needs before Gate 3 will take it: criteria, then tasks.
+    const codes = (await drafts()).map((s) => s.code);
+    expect((await runQa(criteriaFor(codes))).status).toBe("succeeded");
+    expect((await runStage(taskStage(), sc())).status).toBe("succeeded");
+
+    const approved = await approveStory(ctx, (await drafts())[0]!.id);
+    expect(approved.status).toBe("APPROVED");
+    const before = (await criteria()).filter((c) => c.storyId === approved.id).length;
+
+    // Naming it explicitly is the strongest form of the request, and it is still refused:
+    // `selectStories` filters to drafts before it looks at `storyIds` (CLAUDE.md §7.6).
+    await expect(runQa(criteriaFor([approved.code]), { storyIds: [approved.id] })).rejects.toThrow(
+      /No draft stories need criteria/,
+    );
+    expect((await criteria()).filter((c) => c.storyId === approved.id)).toHaveLength(before);
   });
 
   it("storyIds narrows the run to the stories asked for", async () => {
