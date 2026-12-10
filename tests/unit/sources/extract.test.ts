@@ -34,6 +34,16 @@ describe("document upload: extraction (PF-023)", () => {
     );
   });
 
+  it("reads .csv as text, since that is the only thing it is mapped to (D-08)", async () => {
+    // .csv is in ACCEPTED_FILE_TYPES and KINDS maps it to "text", so it takes the same UTF-8 path
+    // as .txt and .md and adds no parser. Nothing pinned that, so an edit to KINDS could quietly
+    // route it somewhere with a parser behind it (PF-116).
+    const out = await extractSourceText("rows.csv", enc("name,role\nAna,PM"));
+    expect(out.text).toBe("name,role\nAna,PM");
+    expect(out.pages).toBeNull();
+    expect(out.truncated).toBe(false);
+  });
+
   it("cuts long text at the source limit, with a note", async () => {
     const out = await extractSourceText("long.txt", enc("word ".repeat(20_000)));
     expect(out.truncated).toBe(true);
