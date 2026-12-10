@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { releaseNotes } from "@/src/modules/impact/release-notes";
+import { releaseNotes, releaseNotesToMarkdown } from "@/src/modules/impact/release-notes";
 
 const V1 = "2026-01-10T00:00:00.000Z";
 const V2 = "2026-01-20T00:00:00.000Z";
@@ -130,5 +130,73 @@ describe("releaseNotes", () => {
     const spans = releaseNotes(input).spans;
     expect(spans.map((s) => s.prdVersion)).toEqual([2, 1]);
     expect(codes(spans.find((s) => s.prdVersion === 1)!.agreed)).toEqual(["FR-01", "FR-02"]);
+  });
+});
+
+/**
+ * The document itself. `releaseNotes` is the part that decides what happened; this is the part a
+ * person actually reads, and it is what both of the builder's defects were found in. It renders
+ * from the real function's output rather than a hand-built shape, so a change to either is caught.
+ */
+describe("releaseNotesToMarkdown", () => {
+  const render = (input: Input = base()) =>
+    releaseNotesToMarkdown("Atlas Payments", releaseNotes(input));
+
+  it("control — each approved version is a dated section over what was agreed in it", () => {
+    const md = render();
+    expect(md).toContain("# Atlas Payments — release notes");
+    expect(md).toContain("## PRD v2 — approved 2026-01-20");
+    expect(md).toContain("## PRD v1 — approved 2026-01-10");
+    expect(md).toContain("### Requirements agreed");
+    expect(md).toContain("- **FR-01** FR-01 text");
+    expect(md).toContain("### Stories approved");
+    expect(md).toContain("- **US-001** US-001 title");
+    // Newest first, as the type promises: v2's section stands above v1's.
+    expect(md.indexOf("## PRD v2")).toBeLessThan(md.indexOf("## PRD v1"));
+  });
+
+  it("dates the section by the day alone, never a timestamp", () => {
+    expect(render()).not.toContain("T00:00:00");
+  });
+
+  it("names the newest approved version in the open span's heading, not the oldest", () => {
+    // The spans are reversed before rendering, so the heading's `find` hits the newest. Reading
+    // "agreed since PRD v1" on a project that has approved v2 would misdate the whole section.
+    const input = base();
+    input.changes.push(change(7, "add", "FR-07", "2026-02-01T00:00:00.000Z"));
+    input.requirements.push(req("FR-07", "2026-02-01T00:00:00.000Z"));
+    expect(render(input)).toContain("## Unreleased — agreed since PRD v2");
+  });
+
+  it("renders a change as the version it moved between", () => {
+    expect(render()).toMatch(/- \*\*FR-01\*\* v1 → v2: after _\(CR-01: a person's reason\)_/);
+  });
+
+  it("says so when a version agreed nothing, rather than printing a bare heading", () => {
+    const input = base();
+    input.prds.push({ version: 3, status: "APPROVED", approvedAt: "2026-03-01T00:00:00.000Z" });
+    const md = render(input);
+    expect(md).toContain("## PRD v3 — approved 2026-03-01");
+    expect(md).toContain("Nothing was agreed in this span.");
+  });
+
+  it("reports undated records in the document, in grammar that fits the count", () => {
+    // Counted, never dropped: a record with no decision date cannot be placed in a span, and a
+    // reader who is not told has no way to know the document is incomplete.
+    const one = base();
+    one.changes.push(change(8, "add", "FR-08", null));
+    expect(render(one)).toContain("_1 record carries no decision date and could not be placed._");
+
+    const two = base();
+    two.changes.push(change(8, "add", "FR-08", null), change(9, "add", "FR-09", null));
+    expect(render(two)).toContain("_2 records carry no decision date and could not be placed._");
+  });
+
+  it("says plainly that there is nothing to report before the first approval", () => {
+    const md = releaseNotesToMarkdown("Atlas Payments", {
+      spans: [],
+      undated: 0,
+    });
+    expect(md).toContain("No PRD version has been approved yet, so there is nothing to report.");
   });
 });

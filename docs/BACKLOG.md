@@ -1251,8 +1251,7 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     and drafts ignored.
   - **Red-checked, all three that matter:** drop the Gate 1 originals and the first test fails; remove the
     double-report guard and only the second fails; make the span end exclusive and only the boundary fails.
-  - **Left:** `releaseNotesToMarkdown` and the two service wrappers are still untested — the markdown is
-    rendering, and the wrappers need a database, so they belong with the integration suites.
+  - **Left:** nothing — PF-119 closed this out.
 
 - [x] **PF-118 — Give the QA stage a suite of its own** · AI Core · branch `m1-csv-pinned` ·
   Depends on: —
@@ -1275,3 +1274,21 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     take a story without criteria and tasks. **Red-checked:** drop the draft filter and the stage accepts it
     with no refusal, and `replaceChildren` would overwrite a frozen story's criteria.
   - **Left:** the stage's prompt rendering stays covered only by the prompt-injection suite.
+
+- [x] **PF-119 — Cover the release-notes document and its wrappers** · Module 6 (intelligence) ·
+  branch `m1-csv-pinned` · Depends on: PF-113
+  - PF-113 left three things untested: the markdown renderer, which is the part a person actually reads
+    and where both of the builder's known defects were found, and the two service wrappers.
+  - **Done, renderer (7 cases, in the same unit file so they render the real builder's output rather than
+    a hand-built shape):** the dated sections newest first, the day alone and never a timestamp, a change
+    rendered as the versions it moved between, the "Nothing was agreed in this span" line, the
+    before-first-approval message, and the open span's heading naming the **newest** approved version —
+    it reads `find` over a list that was just reversed, so an un-reversed list would misdate the section.
+  - **Done, wrappers (3 cases):** the v1 span assembled from the four repository reads rather than a
+    fixture, the filename slug (including punctuation), and **the export's audit entry (SEC-06)** with its
+    `spans`/`undated` details. Red-checked: drop `recordExport` and only that test fails.
+  - **One defect found and fixed:** the undated-records line read "_1 record carry no decision date_" in
+    every exported document. Now "record carries" / "records carry" by the count. One line, and the test
+    that found it failed on the old text first.
+  - **Left:** the `|| "project"` slug fallback is unreached — a project whose name has no alphanumeric
+    character at all would be needed, and `createProject` validation makes that awkward to set up.
