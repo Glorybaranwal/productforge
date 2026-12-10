@@ -33,6 +33,11 @@ test.describe("J4 · PRD to Gate 2", () => {
     const state = await page.request.get(`/api/projects/${projectId}/prd`);
     const { versions } = (await state.json()) as { versions: { id: string }[] };
     const again = await page.request.post(`/api/prds/${versions[0]!.id}/approve`, { data: {} });
-    expect(again.status()).toBeGreaterThanOrEqual(400);
+    // 409 and the reason, not merely ">= 400": that also passes on a 404 from a wrong path or a 500
+    // from a crash, so a broken route reads as a correct refusal (same point as J8's export case).
+    expect(again.status()).toBe(409);
+    const body = (await again.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe("CONFLICT");
+    expect(body.error.message).toMatch(/start a new version/i);
   });
 });
