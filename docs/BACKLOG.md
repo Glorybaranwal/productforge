@@ -477,8 +477,6 @@ Module 1 Projects & workspace (PF-014, PF-015) · 2 Discovery & clarification (P
     matrix at 100%, and the two planned sprints. The project behind them was rebuilt through the API rather
     than by clicking — three calls instead of twenty — which is also a decent smoke test of the routes.
   - **Left:** the screen recording, and the eval results, which need PF-063's model run.
-- [ ] **PF-066 — Major dependency upgrades** · Depends on: PF-016
-
 - [~] **PF-066 — Major dependency upgrades** · Depends on: PF-016
   - *2026-12-09, vitest 4 → 5 surveyed against this repo (branch `m0-vitest-5`).* Vitest 5.0 shipped 3 Sep
     2026; 5.0.2 is current. It needs **Node >= 22.12** and **Vite >= 6.4**, moves `vite` from a direct
