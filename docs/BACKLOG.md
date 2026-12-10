@@ -1179,8 +1179,11 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
 
 ## Later (not scheduled)
 
-- Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·
-  domain templates · analytics · queue worker for long jobs (Redis/BullMQ)
+- Jira API sync · team collaboration / comments · domain templates · analytics · queue worker for long
+  jobs (Redis/BullMQ) · duplicate-story detection with embeddings (**PF-099 already did the
+  deterministic half**; only the pgvector part is left)
+- Release notes came off this list and were built — see PF-113. Keep this line honest: it is read as
+  the list of what does not exist yet, and a stale entry gets finished work re-proposed as new.
 
 - [x] **PF-109 — Reject unknown keys at the export boundary** · Module 5 (exports) ·
   branch `m5-export-strict-options` · Depends on: —
@@ -1235,3 +1238,18 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     it; deleting loses work. If they are demo rows, re-seeding is honest and cheapest.
   - **Done when:** no row breaks the checks, and `ALTER TABLE ... VALIDATE CONSTRAINT` has run for all
     six, so the rule covers every row and not only the new ones. No snapshot change is needed.
+
+- [x] **PF-113 — Cover the release-notes builder** · Module 6 (intelligence) ·
+  branch `m6-release-notes-tests` · Depends on: —
+  - 270 lines and a public route with no test of any kind. The two defects it has already had were found
+    by reading a generated document, so nothing protected them from coming back.
+  - **Done:** eight cases over `releaseNotes`, which is pure, so every claim its comments make is checkable
+    without a database. Both defects are now regressions — PRD v1 carries the requirements confirmed at
+    Gate 1 rather than reading empty, and a requirement a change request carried is reported once, under
+    that change. Also the span boundary `(from, to]`, the open span appearing only when it holds something,
+    spans newest first, undated records counted rather than dropped, a story dated by its first approval,
+    and drafts ignored.
+  - **Red-checked, all three that matter:** drop the Gate 1 originals and the first test fails; remove the
+    double-report guard and only the second fails; make the span end exclusive and only the boundary fails.
+  - **Left:** `releaseNotesToMarkdown` and the two service wrappers are still untested — the markdown is
+    rendering, and the wrappers need a database, so they belong with the integration suites.
