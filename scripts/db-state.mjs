@@ -128,6 +128,24 @@ try {
     const [row] = await sql.unsafe(query);
     console.log(`  ${label.padEnd(44)} ${row.n}`);
   }
+  // Whose rows are the ones 0014 cannot cover? A row breaking it can no longer be updated at all --
+  // NOT VALID skips the first scan, not later writes -- so these are frozen until PF-112 (ADR-051).
+  const [{ n: frozen }] = await sql`select count(*)::int as n from requirements
+    where origin <> 'human' and agent_run_id is null`;
+  if (frozen > 0) {
+    console.log(`\n${frozen} requirement(s) cannot be updated until PF-112 settles them:`);
+    const rows = await sql`select p.name as project, r.origin, count(*)::int as rows,
+        bool_or(d.agent_run_id is not null) as project_has_a_run
+      from requirements r
+      join projects p on p.id = r.project_id
+      left join discoveries d on d.project_id = r.project_id
+      where r.origin <> 'human' and r.agent_run_id is null
+      group by p.name, r.origin order by p.name`;
+    for (const r of rows)
+      console.log(
+        `  ${String(r.project).slice(0, 44).padEnd(46)} ${String(r.origin).padEnd(10)} ${String(r.rows).padStart(3)} rows   discovery run on the project: ${r.project_has_a_run ? "yes" : "no"}`,
+      );
+  }
 } catch (err) {
   console.error(`✗ Couldn't read the state: ${err instanceof Error ? err.message : String(err)}`);
   exitCode = 1;
