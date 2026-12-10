@@ -29,6 +29,8 @@ export interface AgentRunRepository {
   /** Keeps the first record when two requests with the same key finish together. */
   /** Inserts the record, or leaves the one already there. True when this call inserted it. */
   saveIdempotent(scope: WorkspaceScope, record: IdempotencyRecord): Promise<boolean>;
+  /** Marks the work behind the key finished, so a repeat stops waiting for more (PF-110). */
+  completeIdempotent(scope: WorkspaceScope, operation: string, key: string): Promise<void>;
 }
 
 const postgres = () => dataBackend() === "postgres";
@@ -42,4 +44,6 @@ export const agentRunRepository: AgentRunRepository = {
   latestForProject: (...a) => (postgres() ? pgAgentRuns : storeAgentRuns).latestForProject(...a),
   findIdempotent: (...a) => (postgres() ? pgAgentRuns : storeAgentRuns).findIdempotent(...a),
   saveIdempotent: (...a) => (postgres() ? pgAgentRuns : storeAgentRuns).saveIdempotent(...a),
+  completeIdempotent: (...a) =>
+    (postgres() ? pgAgentRuns : storeAgentRuns).completeIdempotent(...a),
 };

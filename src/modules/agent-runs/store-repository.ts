@@ -93,4 +93,13 @@ export const storeAgentRuns: AgentRunRepository = {
       return !exists;
     });
   },
+
+  async completeIdempotent(scope, operation, key) {
+    await transact((state) => {
+      const record = state.idempotencyKeys.find(
+        (k) => k.workspaceId === scope.workspace.id && k.scope === operation && k.key === key,
+      );
+      if (record) record.completedAt = new Date().toISOString();
+    });
+  },
 };

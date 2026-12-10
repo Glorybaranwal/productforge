@@ -59,6 +59,8 @@ export const IdempotencyRecord = z.object({
   key: z.string(),
   resultId: z.string(),
   createdAt: z.iso.datetime(),
+  /** Null while the work is still running (PF-110). */
+  completedAt: z.iso.datetime().nullable(),
 });
 export type IdempotencyRecord = z.infer<typeof IdempotencyRecord>;
 

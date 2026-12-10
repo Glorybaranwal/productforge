@@ -32,6 +32,7 @@ export async function withIdempotency<T extends { id: string }>(
       key,
       resultId: result.id,
       createdAt: nowIso(),
+      completedAt: null,
     });
   }
   return { result, replayed: false };
@@ -87,6 +88,7 @@ export async function withReservedIdempotency<T extends { id: string }>(
     key,
     resultId: reservedId,
     createdAt: nowIso(),
+    completedAt: null,
   });
   if (won) return { result: await work(reservedId), replayed: false };
 
