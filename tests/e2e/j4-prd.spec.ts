@@ -11,14 +11,14 @@ test.describe("J4 · PRD to Gate 2", () => {
 
     await page.goto(`${projectUrl}/prd`);
     await page.getByRole("button", { name: "Generate PRD" }).click();
-    await expect(page.getByText(/Version 1 · draft/)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(/Version 1 · Draft/)).toBeVisible({ timeout: 60_000 });
 
     // The gate states its own precondition: nothing approved is left out of the PRD.
     await expect(page.getByText(/approved requirements covered/)).toBeVisible();
 
     await page.getByRole("button", { name: "Approve PRD" }).click();
     await confirmGate(page, "Yes, approve version");
-    await expect(page.getByText(/Version 1 · approved/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/Version 1 · Approved/)).toBeVisible({ timeout: 30_000 });
 
     // An approved version is never edited in place: editing starts version 2 (ADR-006).
     await expect(page.getByRole("button", { name: "Edit as version 2" })).toBeVisible();
