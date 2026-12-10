@@ -62,10 +62,10 @@ export async function throughGate1(page: Page, projectUrl: string): Promise<void
 export async function throughGate2(page: Page, projectUrl: string): Promise<void> {
   await page.goto(`${projectUrl}/prd`);
   await page.getByRole("button", { name: "Generate PRD" }).click();
-  await expect(page.getByText(/Version 1 · draft/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Version 1 · Draft/)).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Approve PRD" }).click();
   await confirmGate(page, "Yes, approve version");
-  await expect(page.getByText(/Version 1 · approved/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Version 1 · Approved/)).toBeVisible({ timeout: 30_000 });
 }
 
 /** J5: Gate 2 → backlog generated → Gate 3 approved. */
