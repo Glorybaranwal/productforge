@@ -64,8 +64,28 @@ const PROBES = [
   ],
   // A CHECK validates the rows already there, so 0014 cannot apply while any row breaks it.
   [
-    "rows that would break 0014's checks (expect 0)",
-    "select ((select count(*) from epics where origin <> 'human' and agent_run_id is null) + (select count(*) from stories where origin <> 'human' and agent_run_id is null) + (select count(*) from acceptance_criteria where origin <> 'human' and agent_run_id is null) + (select count(*) from technical_tasks where origin <> 'human' and agent_run_id is null) + (select count(*) from requirements where origin <> 'human' and agent_run_id is null) + (select count(*) from prds where origin <> 'human' and agent_run_id is null))::int as n",
+    "rows breaking 0014 in epics",
+    "select count(*)::int as n from epics where origin <> 'human' and agent_run_id is null",
+  ],
+  [
+    "rows breaking 0014 in stories",
+    "select count(*)::int as n from stories where origin <> 'human' and agent_run_id is null",
+  ],
+  [
+    "rows breaking 0014 in acceptance_criteria",
+    "select count(*)::int as n from acceptance_criteria where origin <> 'human' and agent_run_id is null",
+  ],
+  [
+    "rows breaking 0014 in technical_tasks",
+    "select count(*)::int as n from technical_tasks where origin <> 'human' and agent_run_id is null",
+  ],
+  [
+    "rows breaking 0014 in requirements",
+    "select count(*)::int as n from requirements where origin <> 'human' and agent_run_id is null",
+  ],
+  [
+    "rows breaking 0014 in prds",
+    "select count(*)::int as n from prds where origin <> 'human' and agent_run_id is null",
   ],
 ];
 

@@ -1222,3 +1222,16 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     what is recorded against what is actually present, including rows that would break a pending CHECK.
   - **Done when:** `pnpm db:state` shows every entry recorded and every probe satisfied. Until `db:migrate`
     runs, 0014 and 0017 are still missing from the database.
+
+- [ ] **PF-112 — Validate the provenance checks against the rows already there** · M0 Platform ·
+  Depends on: PF-111
+  - 0014 went on `NOT VALID` (ADR-051) because 12 production rows break it: `origin` is `ai` or
+    `ai_edited` with no `agent_run_id`. New writes are enforced from now on; these are not covered.
+  - **First, facts:** `pnpm db:state` now counts them per table. The failure named `requirements`, so
+    at least some are there. Check whether they sit in the demo project or in real work, and whether
+    their project's `discoveries.agent_run_id` plausibly wrote them.
+  - **Then one decision, deliberately not taken in a migration (ADR-051):** backfilling the run id
+    attributes a row to a run that may not have written it; `origin = 'human'` claims a person wrote
+    it; deleting loses work. If they are demo rows, re-seeding is honest and cheapest.
+  - **Done when:** no row breaks the checks, and `ALTER TABLE ... VALIDATE CONSTRAINT` has run for all
+    six, so the rule covers every row and not only the new ones. No snapshot change is needed.

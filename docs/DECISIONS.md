@@ -1421,3 +1421,26 @@ including whether the objects each migration should have left behind are actuall
 **Consequences:** renumbering a migration is now a two-part change: the file and its journal timestamp. A
 migration must still never be renumbered once applied anywhere other than a developer's own database, because
 the repair needs the old timestamp, and only the record carries it.
+
+### ADR-051 — The provenance checks go on NOT VALID, and are validated separately (PF-112)
+
+**Context:** `0014_origin_has_run` adds the six checks that make CLAUDE.md §7.3 an invariant rather than a
+habit. It never reached production, because the journal counted it as applied (ADR-050), and in the time
+since, rows accumulated that break it: `db:state` counts 12, and the migration refused on `requirements` with
+23514. So the rule was unenforced long enough to create the very rows that now block enforcing it.
+
+**Decision:** add all six `NOT VALID`, as `0005` did with its foreign keys. Postgres then enforces the check
+on every insert and update from the moment it exists and does not scan what is already there. The invariant
+starts holding for all new writes today; the 12 legacy rows are a separate, informed decision under PF-112,
+which ends in `VALIDATE CONSTRAINT`. `provenance.test.ts` still refuses an `ai` or `ai_edited` row with no
+run, which is the proof that `NOT VALID` costs nothing for new writes.
+
+The alternative was to fix the rows inside this migration. Rejected: every available fix states something
+untrue. Backfilling `agent_run_id` from the project's current discovery run attributes a row to a run that
+may not have written it; setting `origin = 'human'` claims a person wrote it. A migration is the wrong place
+to guess at provenance, which is the one thing these columns exist to record honestly.
+
+**Consequences:** between now and PF-112 the constraint is trusted for new rows and silent about old ones, so
+`db:state`'s per-table breakdown is the measure of the remaining debt. Drizzle does not model `NOT VALID`, so
+the snapshot is unchanged and `db:generate` reports nothing pending; `VALIDATE CONSTRAINT` will likewise need
+no snapshot change.
