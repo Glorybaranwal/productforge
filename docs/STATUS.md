@@ -4,72 +4,41 @@
 
 ## Current
 
-- **Phase:** Week 8/9 — the pipeline is built and every module's data is in Postgres; the remaining work is making
-  production real and safe to share
-- **In progress:** PF-064 (production deploy: code done on `launch`, pushed; awaiting the owner's steps in
-  `docs/DEPLOY.md`); PF-010 (local Supabase via the CLI), PF-050 (Jira test import), PF-060 (J1, J2 pass; J3-J8 left);
-  PF-045, PF-080, PF-081, PF-086 and PF-088 are **done**; **PF-067** (certificate verification: code done, waiting on the CA file); **PF-089** is **done**
-
-
-- **New migrations:** **0013** (member display name) and **0014** (sprint close-out) need `pnpm db:migrate`
-- **Done this session:** **PF-055** — sprint close-out, finished (closed sprints are immutable, ADR-040, and the
-  close-out is reachable from the board) — and **PF-091**, the attack pass over it: three findings, all fixed and
-  all checked red first (ADR-041), the worst being that two closes landing together both succeeded and left the
-  sprint recording one call's points while the other call's delivered story had been carried out of it.
-- **A runner, at last:** `pnpm run:ts <file.ts>` / `pnpm run:ts --suite <file.test.ts>` executes this repo's real
-  TypeScript under `node --experimental-strip-types`, aliases and all. It is a fallback, not a test runner, but it
-  is the first thing in this environment that can execute the service layer, and it ran the new 13-case suite
-  verbatim (13/13, then 9/13 with the fixes reverted). Prefer it to hand-porting functions into `.mjs` probes.
-
-- **New migration:** **0013** (member display name) needs `pnpm db:migrate`
-
-- **Done this session:** PF-087 (the Jira export can be driven by a `read` key); PF-054's code (the two-step
-  split), whose done-when needs the Jira test project PF-050 waits on
-
-
-- **Branches (checked on GitHub, 2026-11-29, 20:30):** merged into `main`: `launch` and `m0-week9-plan` (#11, #12),
-  Dependabot's #16, `m0-auth-email` (#13), `m0-api-keys` (#14), **`m0-db-tls` (#18, PF-067)** and
-  **`m5-export-read-key` (#19, PF-087)**. Open: **#17** `m0-rate-limit` (PF-084, PF-080, PF-089; `main` merged in,
-  CI red twice and fixed twice — see the session log). Not yet pushed: **`m1-seed-tests`** (PF-085, 4 commits) and
-  **`m5-export-two-step`** (PF-054, 3 commits); both were rebased onto this `main` once #18 and #19 landed, so each
-  sits directly on it and neither stacks on the other. They both add a session-log row, so whichever merges second
-  conflicts in `docs/STATUS.md` — keep both rows.
-  Claude still cannot push — the VM's proxy refuses GitHub (403) — so the owner pushes.
+- **Phase:** Week 9 — the pipeline is built and every module's data is in Postgres; what is left is making
+  production real and safe to share.
+- **`main` is `27d5232`, and there are no open PRs.** Everything from 9 December landed: vitest 4 → 5
+  (PF-066), the Jira export's strict options (PF-109, ADR-048), PF-100, PF-101, PF-104's coverage, and the
+  `step: "stories"` fix. This branch adds **0016**, which PR #23 merged without.
+- **In progress:** PF-066 (vitest done; `postgres` 3 → 4 and `@vitejs/plugin-react` 5 → 6 surveyed and clean,
+  each needing one `pnpm add` on a machine that can install); PF-060 (J1, J2 pass; **J3-J8 are written but
+  have never been run** — they need demo mode and Playwright's browsers); PF-054 and PF-065's last items.
+  Owner-gated: PF-010, PF-017, PF-063, PF-064, PF-067, PF-078.
+- **Migrations:** 0013, 0014 and 0015 are on `main`; **0016** arrives with this branch. `pnpm db:migrate` last
+  failed because the Supabase project had been paused, so whether 0014-0016 are applied needs confirming.
+- **Two lessons from 9 December, both the same shape:** a test can pass for the wrong reason and nothing
+  notices. `jira-csv-attacks` asked for a `step` the enum never had and passed because `z.object` *stripped*
+  the unknown key (fixed, and the schema is strict now — ADR-048). Then the test I wrote to cover PF-104's
+  `catch` turned out to exercise a different branch entirely, and passed whether the error propagated or not.
+  **Red-check every new assertion**: break the thing it claims to protect and watch it fail first.
+- **Tooling:** `pnpm run:ts <file.ts>` / `--suite <file.test.ts>` runs this repo's real TypeScript under
+  `node --experimental-strip-types`. It is the only thing in Claude's environment that executes the service
+  layer — vitest, `next build`, `drizzle-kit` and Playwright all need native binaries built for the Mac.
+  Suites using `vi.mock` cannot run there and are CI-only.
+- **Claude still cannot push:** the VM's proxy refuses GitHub (403) and the session has no linked GitHub
+  account, so `gh` and the API are closed too. Claude commits; the owner pushes and merges. Claude *can* now
+  read CI logs through the signed-in Chrome, which is how the two failures above were diagnosed.
+- **Stale local branches:** `m1-prompt-injection` and `m3-provenance` hold only commits whose content is
+  already on `main` (duplicate hunks of the same fix) — safe to delete. Every other local branch is fully
+  merged.
 - **Next up, in priority order:**
-  1. **PF-064** - merge `launch`, then the owner's steps in `docs/DEPLOY.md`, then the smoke test.
-  2. **PF-017 (auth emails)** - the launch blocker. Steps are written in `docs/DEPLOY.md`; only the owner can do
-     them, in the Supabase dashboard.
-  3. **Push the 2 commits on `m0-api-keys` and the 9 on `m0-rate-limit`**, so #14's CI turns green and #15 follows.
-  4. **PF-084 (HTTP rate limits + `Retry-After`)** - the last Week 9 task, now unblocked by PF-083.
-  5. **PF-067** - download the CA from Supabase → Settings → Database → SSL Configuration to
-     `certs/supabase-prod-ca.crt`, then `pnpm db:check`. **PF-078** (rotate the secrets pasted in chat) is
-     deferred by the owner to after development.
-  6. **PF-060 J3-J8**, then **PF-045** + **PF-063** (eval metrics and the full report).
-  7. **PF-065** (README + demo), **PF-085**/**PF-086**/**PF-087** (follow-ups), **PF-080**/**PF-081** (minors),
-     **PF-066** (major upgrades), **PF-054**/**PF-055** (stretch).
-- **Live preview:** https://claude.ai/artifact/UAKA9Kf7A8vRiXNyGbhkWo
-- **Blockers:** tests can't run inside Claude's link to the Mac, so `pnpm lint`, `pnpm typecheck` and `pnpm test`
-  run on the developer's machine and in CI; Claude also can't push (the VM's proxy refuses GitHub), so the user
-  pushes and merges — pushing from VS Code by computer use needs the Mac on a regular desktop Space, not a
-  full-screen one; PF-050's done-when needs a Jira admin to import the CSV into a company-managed Jira project
-- **Open decisions:** none
-- **Working agreement:** one git branch per module (the tracker's Module column, e.g. `m2-prd`), reused for every
-  task in that module until merged; Claude commits, the user pushes and merges. Keep replies and tool output lean.
-
-## Milestones
-
-| Milestone | Target | Status |
-| --- | --- | --- |
-| Week 0 - Docs, schemas, fixtures | Day 3 | Done |
-| Week 1 - SaaS foundation deployed | End of week 1 | In progress (built; production not live until PF-064) |
-| Week 2 - Discovery + clarification working | End of week 2 | Done |
-| Week 3 - PRD + stories generated and approvable | End of week 3 | Done |
-| Week 4 - Criteria, tasks, traceability (**MVP complete**) | End of week 4 | Done |
-| Week 5 - Export + sprint planning (stretch) | End of week 5 | Done (PF-050's Jira import still needs an admin) |
-| Week 6 - Quality, deploy, demo | End of week 6 | In progress (PF-060 J3-J8, PF-063, PF-064, PF-065) |
-| Week 7 - Every module's data in Postgres | - | Done |
-| Week 8 - Hardening from the test plan | - | In progress (PF-078, PF-080, PF-081 left) |
-| Week 9 - Access control and abuse limits | - | Not started (PF-083, PF-084) |
+  1. **PF-064** — the production deploy, then the owner's steps in `docs/DEPLOY.md`, then the smoke test.
+  2. **PF-017** — auth emails, the launch blocker; steps are in `docs/DEPLOY.md` and only the owner can do them.
+  3. **PF-060** — run J3-J8 for the first time; they have never executed, so treat them as unproven.
+  4. **PF-066** — the last two majors, one `pnpm add` each.
+  5. **PF-110** — needs a decision before code: a completion marker on the idempotency record, or returning
+     reserved ids and letting the page resolve them. The first costs a migration; the second changes a type
+     the UI reads.
+  6. **PF-078** — rotate the secrets, once development stops.
 
 ## Session log
 
@@ -77,6 +46,7 @@ Newest first. One row per session.
 
 | Date | Tasks touched | Outcome | Notes for next session |
 | --- | --- | --- | --- |
+| 2026-12-10 | PF-066, PF-093, PF-104, PF-109, PF-110, 0016 | **vitest is on 5.1.2** and the suite is green at 861 tests. The one failure it surfaced was ours: `jira-csv-attacks` asked the export for `step: "stories"`, which `JIRA_STEPS` never held — it passed for three weeks because `z.object` stripped the unknown key, so the test's two negative assertions held while nothing reached a cell. Fixed, and `JiraExportOptions` is a `strictObject` now, so an undeclared key is a 400 instead of a silent no-op (PF-109, ADR-048). CI then failed twice on the backlog double-click test with *different* numbers, one run of three and two of three: `runPipeline` legitimately yields 1-3 runs and the replay returns only those created so far, so the loser sees a prefix and my assertion demanded exact equality. It now asserts the real invariant, and PF-110 records the prefix as a defect. 0016 was cherry-picked off `m5-sprint-closeout`, which #23 merged without it | **Red-check every assertion.** Two tests that day passed for the wrong reason, one of them written that same hour to cover a branch it never reached. A green suite is not coverage. Also: five PRs were red on one line in one file on `main` — fix `main` first rather than patching each branch, unless you take the file verbatim so the blobs are identical. PF-110 and PF-060's unrun specs are the open risks |
 | 2026-12-01 | PF-050, PF-054 | **The Jira export has been imported into a real Jira; PF-050 is done.** Generated from the demo project and imported into the company-managed test project PET: Jira's validator passed the file and created all 29 work items, keeping descriptions, acceptance criteria, the `Source: ...` trace line, labels, priorities, story points, and the estimate - our seconds land on Jira's `Original Estimate (in seconds)`, so 21600 arrived as 6h. The first run came out **flat**, with no epic/story links, and the cause was mine: I mapped Parent to Jira's `Parent ID` when our own import guide already said `Parent -> Parent`. Jira offers both and accepts either silently. A 3-row probe with `Work item Id`, `Parent` and `Work type` produced the full three levels (PET-30 / PET-31 / PET-32). ADR-044 records it; the guide's two stale field names are corrected and it now warns about the aliases that link nothing | **PF-054 is a fallback, not the default route:** one file carries the hierarchy on a company-managed Jira Cloud project, so the split is for other sites and team-managed projects, where CSV cannot make the link at all (JRACLOUD-92272 still open). Its `all` output is verified byte-identical to the pre-split export; the two-step files themselves have still never been imported, because the single file succeeded and importing them would only have created duplicates. PET holds 32 disposable test items. Unpushed on this branch: `c5bc32b`, the fix PR #22 is still red without, plus this |
 | 2026-11-29 (cont. 8) | PF-054 | The Jira export takes a `step`: `epics`, then `children` whose Parent column carries the epics' real Jira keys. Checked the premise before building a workaround for it, and it holds: Atlassian's own guidance is to import top-level issues first because the link resolves on the issue key, JRACLOUD-92272 is open on CSV parent linking, and a team-managed project cannot make the epic/child link by CSV at all. `all` stays the default and is byte-identical, pinned by a test. Children rows carry the key from an optional `epicKeys` map, or a blank Parent beside an unmapped `ProductForge Epic` column to paste into; a sub-task's parent is its story in the same file, so untouched. Steps filter at format time, never the plan's counts, which drive the nothing-approved gate and the audit entry. CSV only: JSON's own notes already say to create epics first, so a step there is a 400. `checkJiraCsv` now takes the step and checks each file by its own rules | **Not verified, and not verifiable here:** the done-when is that both files import into a Jira test project, which PF-050 still waits on a Jira admin for. No UI either - the option is API-only, so the PM flow is two requests. Branch `m5-export-two-step` stacks on `m5-export-read-key`, so merge that one first |
 
