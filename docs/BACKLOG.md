@@ -1194,18 +1194,16 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     relies on a key being dropped — a PATCH body echoed back from a GET is the case to look for — so they are
     not worth one sweeping change.
 
-- [ ] **PF-110 — A replayed pipeline can hand back fewer run ids than it will create** · AI Core ·
-  Depends on: —
-  - Double-clicking Generate backlog: the loser of the key race replays the winner's three reserved
-    ids, but `idempotentPipeline`'s `load` returns only the runs that exist at that moment, so
-    mid-flight it answers with a prefix. CI saw one run of three, and two of three, on the same code.
-  - No double spend and no lost data — the key still holds, and the winner's remaining stages run and
-    are saved. The cost is that the second caller is told about fewer runs than are happening, so a
-    page following those ids shows an incomplete pipeline.
-  - **Why it is not a one-line fix:** `load` cannot tell "between stages" from "finished with fewer
-    runs", because `runPipeline` legitimately returns 1-3 runs — it stops at the first failed run and
-    skips stages with nothing pending. Telling them apart needs a completion marker the loser can
-    read (a `completed_at` on the idempotency record, or returning reserved ids rather than rows and
-    letting the page resolve them as they appear). That is a decision, hence an ADR, not a patch.
-  - **Done when:** a replay returns every id the winner reserved, or an explicitly in-flight answer,
-    and the double-click test can assert exact equality again rather than a prefix.
+- [x] **PF-110 — A replayed pipeline can hand back fewer run ids than it will create** · AI Core ·
+  branch `m3-idempotency-completed-at` · Depends on: —
+  - **Done (ADR-049):** `idempotency_records.completed_at`, set once the work behind the key returns. The
+    pipeline's replay trusts a short list only when the marker is set; until then it waits, and after ~2s it
+    answers with the runs that exist — the behaviour it had before — so a duplicate request can be delayed
+    slightly but never fails where it used to succeed.
+  - **Least privilege:** 0005 revoked UPDATE on this table, so 0017 grants it back for `completed_at` only,
+    with a policy that lets just the record's creator set it. A member who could set someone else's marker
+    early would cause the very partial replay this prevents. Three tests in `rls-writes` cover it, each
+    red-checked: pull the grant and the creator is refused; widen the policy and the other member succeeds.
+  - **Left, and recorded in ADR-049:** a pipeline that runs longer than the wait can still hand a duplicate a
+    short list. The marker makes a finished pipeline trustworthy, not a running one visible. Closing that
+    means following a stage by id before its row exists, which changes a type the UI reads.

@@ -298,3 +298,48 @@ describe("a developer in workspace A (ADR-014, ADR-028, ADR-035)", () => {
     }
   });
 });
+
+describe("marking an idempotency record finished (PF-110, ADR-049)", () => {
+  const KEY = "completed-at-probe";
+  const mark = (by: string) =>
+    h.as(by, (tx) =>
+      changed(
+        tx.execute(sql`update idempotency_records set completed_at = now()
+          where workspace_id = ${WS.ana} and key = ${KEY} returning 1`),
+      ),
+    );
+  const completed = async () => {
+    const res = await h.pg.query(
+      "select completed_at is not null as done from idempotency_records where key = $1",
+      [KEY],
+    );
+    return (res.rows[0] as { done: boolean }).done;
+  };
+
+  beforeAll(async () => {
+    await h.pg.query(
+      `insert into idempotency_records (workspace_id, operation, key, result_id, created_by)
+       values ($1, 'discovery:probe', $2, 'r1,r2,r3', $3)`,
+      [WS.ana, KEY, USERS.ana],
+    );
+  });
+
+  it("another member of the workspace cannot mark it finished", async () => {
+    expect(await mark(USERS.dev)).toBe(0);
+    expect(await completed()).toBe(false);
+  });
+
+  it("the member who created it can", async () => {
+    expect(await mark(USERS.ana)).toBe(1);
+    expect(await completed()).toBe(true);
+  });
+
+  it("but result_id stays unwritable, grant or no policy", async () => {
+    await expectAnyRefusal(
+      h.as(USERS.ana, (tx) =>
+        tx.execute(sql`update idempotency_records set result_id = 'hijacked'
+          where workspace_id = ${WS.ana} and key = ${KEY}`),
+      ),
+    );
+  });
+});

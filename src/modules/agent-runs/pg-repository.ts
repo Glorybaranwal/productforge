@@ -159,6 +159,7 @@ export const pgAgentRuns: AgentRunRepository = {
             key: row.key,
             resultId: row.resultId,
             createdAt: row.createdAt.toISOString(),
+            completedAt: row.completedAt?.toISOString() ?? null,
           }
         : null;
     }),
@@ -178,5 +179,19 @@ export const pgAgentRuns: AgentRunRepository = {
         .onConflictDoNothing()
         .returning({ key: idempotencyRecords.key });
       return inserted.length > 0;
+    }),
+
+  completeIdempotent: (scope, operation, key) =>
+    inUserTx(scope, async (tx) => {
+      await tx
+        .update(idempotencyRecords)
+        .set({ completedAt: new Date() })
+        .where(
+          and(
+            eq(idempotencyRecords.workspaceId, scope.workspace.id),
+            eq(idempotencyRecords.operation, operation),
+            eq(idempotencyRecords.key, key),
+          ),
+        );
     }),
 };

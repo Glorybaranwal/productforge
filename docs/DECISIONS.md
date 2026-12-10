@@ -1369,3 +1369,28 @@ return byte-identical files.
 file. `components/exports/export-view.tsx` sends exactly `format`, `target`, `includeTasks` and `subtaskType`,
 so the UI is unaffected. The other thirteen `parseOrThrow` sites at the request boundary still strip; PF-109
 records that, because each one needs its own check that no caller leans on a key being dropped.
+
+### ADR-049 — An idempotency record records when its work finished (PF-110)
+
+**Context:** `idempotentPipeline` reserves three run ids under one key and replays whatever runs exist for
+them. `runPipeline` legitimately returns one, two or three runs — it stops at the first failed run and skips
+stages with nothing pending — so a short list was ambiguous: the pipeline had either finished early or not
+reached the next stage yet. The replay could not tell, so it handed back whatever existed, and a double-click
+was told about fewer runs than were coming. CI caught it twice, with one of three runs and then two of three.
+ADR-027 had made these records immutable, which is what left no way to say "this one is finished".
+
+**Decision:** `idempotency_records` gains a nullable `completed_at`, set by whoever ran the work once it
+returns. A replay trusts a short list only when the marker is set; until then it waits, and after about two
+seconds it answers with the runs that exist, which is what it did before — so the change can delay a duplicate
+request slightly but can never fail one that used to succeed.
+
+This is the narrowest possible exception to ADR-027: a **column** grant on `completed_at` alone, so
+`result_id` stays unwritable, and an update policy that only lets the member who created the record set it. A
+member who could mark someone else's record finished early would cause exactly the partial replay this
+column exists to prevent, which is why the policy checks `created_by` rather than membership alone.
+`rls-writes` proves all three: the creator can, another member cannot, and `result_id` still refuses.
+
+**Consequences:** a long pipeline can still hand a duplicate request a short list once the wait is spent —
+the marker makes a *finished* pipeline trustworthy, not a running one visible. Following a stage by id before
+its row exists would close that gap and needs no column; it was the other option considered, and it changes a
+type the UI reads. Rejected for now as the larger change. The wait is marked `shortcut:` in the code.

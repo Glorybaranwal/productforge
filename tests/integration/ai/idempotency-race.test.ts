@@ -97,6 +97,9 @@ describe("PF-104: one key, one run (CLAUDE.md §8)", () => {
     expect(shorter.length).toBeGreaterThan(0);
     expect(longer.slice(0, shorter.length)).toEqual(shorter);
     expect(await keyCount()).toBe(1);
+    // And the record is marked finished, which is what lets a later repeat trust a short list
+    // instead of waiting for runs that are never coming (PF-110, ADR-049).
+    expect(await transact((state) => state.idempotencyKeys[0]?.completedAt)).toBeTruthy();
   });
 
   it("ATTACK — two change proposals under one key make one change", async () => {
@@ -132,6 +135,7 @@ describe("PF-104: one key, one run (CLAUDE.md §8)", () => {
       key: "reserved-then-died",
       resultId: newId(),
       createdAt: nowIso(),
+      completedAt: null,
     });
     await expect(runDiscovery(ctx, empty.id, "reserved-then-died")).rejects.toThrow(
       /at least one source/i,

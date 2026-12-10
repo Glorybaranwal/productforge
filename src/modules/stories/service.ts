@@ -116,14 +116,34 @@ async function idempotentPipeline(
     ctx,
     scope,
     key,
-    async (reservedId) => ({ id: reservedId, runs: await work(reservedId.split(",")) }),
+    async (reservedId) => {
+      const runs = await work(reservedId.split(","));
+      // No more runs are coming under this key, so a repeat may now trust a short list (PF-110).
+      if (key) await agentRunRepository.completeIdempotent(ctx, scope, key);
+      return { id: reservedId, runs };
+    },
     async (id) => {
-      const runs = await Promise.all(id.split(",").map((r) => agentRunRepository.findById(ctx, r)));
-      const found = runs.filter((r): r is AgentRun => r !== null);
+      const ids = id.split(",");
+      const read = async () =>
+        (await Promise.all(ids.map((r) => agentRunRepository.findById(ctx, r)))).filter(
+          (r): r is AgentRun => r !== null,
+        );
+      let found = await read();
       // Null, not an empty pipeline: until the first run exists there is nothing to replay, and
       // telling those apart is what lets a loser wait instead of reporting that nothing happened.
       // A pipeline that genuinely had no stage to run is a no-op, so repeating it costs nothing.
-      return found.length ? { id, runs: found } : null;
+      if (!found.length) return null;
+      // Fewer runs than ids reserved means one of two things, and before ADR-049 they could not be
+      // told apart: the pipeline stopped early (a failed stage, or a stage with nothing pending),
+      // or it simply has not started the next one. The completion marker settles it.
+      // shortcut: waits ~2s for the marker, then answers with the runs that exist, which is what
+      // this did before. Upgrade when a stage can be followed by id before its row exists.
+      for (let i = 0; found.length < ids.length && i < 20; i++) {
+        if (key && (await agentRunRepository.findIdempotent(ctx, scope, key))?.completedAt) break;
+        await new Promise((r) => setTimeout(r, 100));
+        found = await read();
+      }
+      return { id, runs: found };
     },
     () => [newId(), newId(), newId()].join(","),
   );

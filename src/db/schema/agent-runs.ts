@@ -113,6 +113,9 @@ export const idempotencyRecords = pgTable(
     resultId: text("result_id").notNull(),
     createdBy: uuid("created_by").references(() => authUsers.id, { onDelete: "set null" }),
     createdAt: createdAt(),
+    // Set once the work behind the key has finished, so a repeat can tell "still going" from
+    // "done, with fewer results than ids reserved" (PF-110, ADR-049).
+    completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (t) => [
     primaryKey({ name: "idempotency_records_pkey", columns: [t.workspaceId, t.operation, t.key] }),
@@ -124,6 +127,14 @@ export const idempotencyRecords = pgTable(
     pgPolicy("idempotency_records_insert_self", {
       for: "insert",
       to: authenticatedRole,
+      withCheck: sql`${memberOf(t.workspaceId)} and ${isMe(t.createdBy)}`,
+    }),
+    // Only whoever created the record may mark it finished: a member who could set it early would
+    // cause the partial replay this column exists to prevent.
+    pgPolicy("idempotency_records_complete_self", {
+      for: "update",
+      to: authenticatedRole,
+      using: sql`${memberOf(t.workspaceId)} and ${isMe(t.createdBy)}`,
       withCheck: sql`${memberOf(t.workspaceId)} and ${isMe(t.createdBy)}`,
     }),
   ],

@@ -40,7 +40,9 @@ describe("table privileges (ADR-023)", () => {
     const write = ["DELETE", "INSERT", "SELECT", "UPDATE"];
     expect(await privileges("authenticated")).toEqual({
       acceptance_criteria: write,
-      // The run log is never deleted; idempotency records are never changed (ADR-027).
+      // The run log is never deleted. Idempotency records were never changed either (ADR-027);
+      // ADR-049 allows one exception, `completed_at`, as a column grant, which is not table-level
+      // and so does not appear below. `result_id` stays unwritable.
       agent_runs: ["INSERT", "SELECT", "UPDATE"],
       // Only INSERT is table-level. Reading is a column grant over every column but `secret_hash`,
       // and revoking is a column grant on (revoked_at, last_used_at); neither shows here. The key
