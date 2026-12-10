@@ -1253,3 +1253,21 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     double-report guard and only the second fails; make the span end exclusive and only the boundary fails.
   - **Left:** `releaseNotesToMarkdown` and the two service wrappers are still untested — the markdown is
     rendering, and the wrappers need a database, so they belong with the integration suites.
+
+- [x] **PF-118 — Give the QA stage a suite of its own** · AI Core · branch `m1-csv-pinned` ·
+  Depends on: —
+  - Found during the Module 4 review: `src/ai/stages/qa.stage.ts` was the only stage with no direct
+    test. It was reached through `prompt-injection.test.ts`, which calls `renderPrompt` and never runs
+    the stage, and through `backlog.eval.ts`, which needs a model key, so CI never ran it.
+  - **Why it mattered:** `persist` filters the model's criteria by story code, so a criterion addressed
+    to a story that was never in the input is dropped without a word. `qaRules[0]` is the only thing
+    turning that silent loss into a failed run, and nothing was holding it in place.
+  - **Done:** six cases in `tests/integration/ai/qa-stage.test.ts` driving the real `qaStage()` with a
+    stubbed `LLMClient` — a control (criteria saved as DRAFT, `origin = 'ai'`, linked to the run), the
+    unknown-story attack, a story left with one criterion, criteria that are all happy-path, the
+    CONFLICT when no draft needs criteria, and `storyIds` narrowing the run.
+  - **Red-checked, both rules:** remove `qaRules[0]` and the run *succeeds* with the criterion silently
+    dropped — exactly the failure the rule exists to prevent — and only that test fails; remove the
+    `missingCriteria` rule and only the two shape tests fail.
+  - **Left:** `selectStories` ignoring non-draft stories is still untested (it needs an approved story
+    to set up), and the stage's prompt rendering stays covered only by the prompt-injection suite.
