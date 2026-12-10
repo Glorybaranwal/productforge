@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { describeDbError, pendingMigrations } from "@/scripts/lib/migrate.mjs";
+import { describeDbError, pendingMigrations, unknownRecords } from "@/scripts/lib/migrate.mjs";
 
 const journal = {
   entries: [
@@ -17,6 +17,19 @@ describe("pendingMigrations", () => {
   it("lists only migrations newer than the last applied one", () => {
     expect(pendingMigrations(journal, 200)).toEqual(["0002_third"]);
     expect(pendingMigrations(journal, 300)).toEqual([]);
+  });
+});
+
+describe("unknownRecords", () => {
+  it("says nothing when every record matches a journal entry", () => {
+    expect(unknownRecords(journal, [100, 200])).toEqual([]);
+  });
+  it("names a record the journal does not contain, which is what a renumbering leaves", () => {
+    // 0015 applied under its old number, so its record keeps the old timestamp (250) while the
+    // renumbered entry carries a new one. 0014, older than 250, then looks applied either way.
+    expect(unknownRecords(journal, [100, 200, 250])).toEqual([250]);
+    // and 0002, newer than that record, is still correctly seen as pending
+    expect(pendingMigrations(journal, 250)).toEqual(["0002_third"]);
   });
 });
 

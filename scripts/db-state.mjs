@@ -62,6 +62,11 @@ const PROBES = [
     "0017 completed_at column grant",
     "select count(*)::int as n from information_schema.column_privileges where table_name = 'idempotency_records' and column_name = 'completed_at' and privilege_type = 'UPDATE' and grantee = 'authenticated'",
   ],
+  // A CHECK validates the rows already there, so 0014 cannot apply while any row breaks it.
+  [
+    "rows that would break 0014's checks (expect 0)",
+    "select ((select count(*) from epics where origin <> 'human' and agent_run_id is null) + (select count(*) from stories where origin <> 'human' and agent_run_id is null) + (select count(*) from acceptance_criteria where origin <> 'human' and agent_run_id is null) + (select count(*) from technical_tasks where origin <> 'human' and agent_run_id is null) + (select count(*) from requirements where origin <> 'human' and agent_run_id is null) + (select count(*) from prds where origin <> 'human' and agent_run_id is null))::int as n",
+  ],
 ];
 
 const sql = postgres(url, {
@@ -82,6 +87,14 @@ try {
     console.log("No drizzle.__drizzle_migrations table: nothing has been applied.");
   }
   const last = applied.length ? Number(applied.at(-1).created_at) : 0;
+  const whens = new Set(journal.entries.map((e) => e.when));
+  for (const r of applied)
+    if (!whens.has(Number(r.created_at)))
+      console.log(
+        `! the database records a migration at ${r.created_at} that this journal does not contain.\n` +
+          "  A renumbered migration leaves exactly this: its record keeps the old timestamp, so it\n" +
+          "  looks pending, and anything older than it looks applied whether it ran or not.\n",
+      );
   console.log(`${host}: ${applied.length} row(s) recorded, newest created_at ${last}\n`);
   console.log("journal entry                        when            recorded?  believed");
   for (const e of journal.entries) {

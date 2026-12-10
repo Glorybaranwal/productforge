@@ -1207,3 +1207,18 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Left, and recorded in ADR-049:** a pipeline that runs longer than the wait can still hand a duplicate a
     short list. The marker makes a finished pipeline trustworthy, not a running one visible. Closing that
     means following a stage by id before its row exists, which changes a type the UI reads.
+
+- [x] **PF-111 — Repair the migration journal after the 0014/0015 renumbering** · M0 Platform ·
+  branch `m0-migration-repair` · Depends on: —
+  - `pnpm db:migrate` failed with `column "closed_at" of relation "sprints" already exists`. The cause was
+    the renumbering in PR #23: the database recorded the close-out migration at `1795250000000` under its old
+    number 0014, a timestamp the renumbered journal no longer held.
+  - **The serious half:** `0014_origin_has_run` carried an earlier `when` than that record, so the timestamp
+    rule counted it as applied. It never ran — `db:state` found 0 of its 6 provenance checks in production.
+    Every generated row was free to carry no `agent_run_id`, which is the invariant CLAUDE.md §7.3 asks for.
+  - **Done (ADR-050):** the journal now matches the record — close-out at `1795250000000`, `origin_has_run`
+    at `1795250000001` so it applies. `db:migrate` refuses to run when the database records a timestamp the
+    journal lacks, with the pure part of that check unit-tested and red-checked. New `pnpm db:state` reports
+    what is recorded against what is actually present, including rows that would break a pending CHECK.
+  - **Done when:** `pnpm db:state` shows every entry recorded and every probe satisfied. Until `db:migrate`
+    runs, 0014 and 0017 are still missing from the database.
