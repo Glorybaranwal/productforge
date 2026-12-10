@@ -62,6 +62,12 @@ test.describe("J8 · Jira export", () => {
     const res = await page.request.get(
       `/api/projects/${projectId}/exports/jira?format=csv&target=cloud`,
     );
-    expect(res.status()).toBeGreaterThanOrEqual(400);
+    // Not merely "an error": >= 400 also passes on a 404 from a wrong path or a 500 from a crash,
+    // which is how a broken route looks exactly like a correct refusal. Gate 3 is what is missing,
+    // so the answer is 409 CONFLICT, the way J3 pins its own refusal.
+    expect(res.status()).toBe(409);
+    const body = (await res.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe("CONFLICT");
+    expect(body.error.message).toMatch(/approve at least one story/i);
   });
 });
