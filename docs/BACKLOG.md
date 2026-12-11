@@ -1314,3 +1314,34 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     runner silently could not check that assertion. Red-checked against a wrong expected value.
   - **Left:** `tally`'s rejection branch reads the last version's status, so an artifact rejected at v2 and
     re-drafted at v3 counts as pending — correct, but untested against a real re-draft flow.
+
+- [x] **PF-121 — Cover the traceability matrix's middle ground** · Module 6 (intelligence) ·
+  branch `m1-csv-pinned` · Depends on: —
+  - The sweep's second hit. Unlike PF-120 this one turned out to be **well covered under another name**:
+    the API suite drives the full chain (80 → 100), a rejected story, stale stories and the CSV export, and
+    `scale.test.ts` pins its shape at 200 stories. No new suite was warranted — only the branches none of
+    them reach.
+  - **Done, three cases:** a requirement whose only story loses its criteria reads `incomplete` rather than
+    `in_review` (score 3/5, `coverage.testable` down one, a `no_criteria` warning naming the story); a story
+    pointing at a requirement that was never approved is an `orphan_story` **blocker**; and the matrix's
+    choice to judge each step per requirement rather than per story.
+  - **That third one is a reading, not a bug, and is pinned as such:** a step is met if ANY live story
+    carrying the requirement meets it, so a requirement can read testable *and* estimated while no single
+    story is both. The test asserts the compensating half too — each unfinished story is still named in the
+    gap list — because that is what a reader relies on. Worth knowing before anyone "tidies" `some` to
+    `every`.
+  - **Red-checked, each failing only its own test:** `&&` → `||` in the status ladder, `unknownCodes` forced
+    empty, and `some` → `every` on the criteria step.
+
+- [ ] **PF-122 — `findGaps` only knows DRAFT, but the status enum has five values** · Module 6
+  (intelligence) · Depends on: — *(latent: nothing writes those statuses today)*
+  - `ARTIFACT_STATUS` is `DRAFT | REVIEW | APPROVED | REJECTED | NEEDS_REVIEW`. In `matrix.ts`, `live` and
+    the orphan and stale gaps correctly use "not REJECTED", but the missing-criteria, missing-tasks and
+    "not approved yet" gaps all test `status === "DRAFT"`. A story in `REVIEW` or `NEEDS_REVIEW` would
+    therefore produce **no gap at all** — the matrix would report nothing left to do while an unreviewed,
+    unfinished story sat in the backlog.
+  - Nothing in `src/` or `app/` writes either status today (grepped), so this is not a live defect and was
+    not "fixed" on a guess. It becomes one the day a review state is introduced — PF-053's "needs review"
+    is tracked separately, in `reviews`, which is why it has not bitten.
+  - **Done when:** either those gaps test "not APPROVED and not REJECTED" instead of "is DRAFT", or the two
+    unused values leave the enum.
