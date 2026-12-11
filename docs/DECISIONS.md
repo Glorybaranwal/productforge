@@ -1444,3 +1444,34 @@ to guess at provenance, which is the one thing these columns exist to record hon
 `db:state`'s per-table breakdown is the measure of the remaining debt. Drizzle does not model `NOT VALID`, so
 the snapshot is unchanged and `db:generate` reports nothing pending; `VALIDATE CONSTRAINT` will likewise need
 no snapshot change.
+
+### ADR-052 — The AI-vs-human metric reads every version, and a change request counts as a human edit (PF-120)
+
+**Status:** accepted · 11 December 2026
+
+`getOriginMetrics` was handing `tally` the result of `requirementRepository.listByProject`, which returns
+only the current version of each requirement. `tally` is built to fold versions by code, and two of its four
+counting rules depend on seeing all of them: who proposed an artifact is the origin of its **first** version,
+and an artifact counts as approved if **any** version reached APPROVED. On current-only rows, `ordered[0]` is
+the latest version, so both rules read the wrong row.
+
+What made it a reporting error rather than a latent one: an approved change request writes its new
+requirement version with `origin: "human"` (`impact/decide.ts`). So an AI-proposed requirement that a person
+later refined — the single most interesting case for a metric about what people do with the AI's output —
+counted as human-written and left the AI denominator entirely. The file's own comment forbids exactly this:
+"it must not quietly leave the denominator — that would flatter the rate exactly where the AI needed the most
+help." Stories were never affected: `backlogRepository.load` returns every story row.
+
+The fix is `listVersions`, plus a second line. With all versions visible, `edited` had to recognise both ways
+a person changes the AI's work: an in-place edit of a draft, which rewrites the row as `ai_edited` without
+opening a version, and a later version they wrote themselves, which a change request records as `human`.
+Reading only later versions would have broken the first case, which is why `tally` has a unit test for it.
+
+The alternative was to leave the read alone and have `decide.ts` write `ai_edited` instead of `human`. Rejected:
+that version really is a person's text, approved by a person, and the origin column exists to say so. The
+metric's job is to interpret those rows, not to have them bent to suit it.
+
+**Consequences:** the approval rate, `humanShare` and the kind breakdown all change on any project that has
+decided a change request — the AI denominator grows and `humanShare` falls. Both numbers were wrong before;
+no stored data changes, since this is a read. `aiTakenAsIs` is now narrower, which is the point: it means the
+team accepted the AI's text untouched.

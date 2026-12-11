@@ -1292,3 +1292,25 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     that found it failed on the old text first.
   - **Left:** the `|| "project"` slug fallback is unreached — a project whose name has no alphanumeric
     character at all would be needed, and `createProject` validation makes that awkward to set up.
+
+- [x] **PF-120 — The AI-vs-human metric counted a refined requirement as human-written** · Module 6
+  (intelligence) · branch `m1-csv-pinned` · Depends on: —
+  - Found by sweeping for source files no test names: `src/modules/impact/origin.ts`, 171 lines behind an
+    API route and a dashboard page, answering the PRD's "AI artifact approval rate >= 80%", with no test of
+    any kind. The sweep's other hit, `traceability/matrix.ts`, is covered end-to-end and is left for later.
+  - **The defect:** `getOriginMetrics` passed `listByProject` (current versions only) to a function built to
+    fold versions by code. A change request writes its new requirement version with `origin: "human"`
+    (`impact/decide.ts`), so an AI requirement a person later refined counted as human-written and left the
+    AI denominator — the exact failure the file's comments forbid. Proven before the fix: `aiProposed` fell
+    from 9 to 8 across one approved change request.
+  - **Done:** `listVersions`, plus `edited` recognising both ways a person changes the AI's work — an
+    in-place `ai_edited` draft and a later `human` version. ADR-052. 10 unit cases over `tally` and
+    `originMetrics` (the four counting rules, the pending/decided division, the PRD folded into one
+    artifact) and 2 integration cases driving a real change request through the services.
+  - **Red-checked:** the integration test fails on the old read (9 → 8); the in-place-edit unit test fails on
+    a first attempt at `edited` that looked only at later versions, which is how that regression was caught
+    before it was committed.
+  - **Also:** `toBeCloseTo` added to `scripts/lib/vitest-shim.mjs`, which had no shim for it, so the local
+    runner silently could not check that assertion. Red-checked against a wrong expected value.
+  - **Left:** `tally`'s rejection branch reads the last version's status, so an artifact rejected at v2 and
+    re-drafted at v3 counts as pending — correct, but untested against a real re-draft flow.

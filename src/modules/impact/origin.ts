@@ -93,7 +93,12 @@ export function tally(rows: OriginRow[]): OriginTally {
     }
     counts.aiProposed += 1;
     const approved = ordered.some((v) => v.status === "APPROVED");
-    const edited = ordered.some((v) => v.origin === "ai_edited");
+    // A person changed the AI's work in either of two ways: an in-place edit of a draft, which
+    // rewrites the row and marks it "ai_edited" without opening a version, or a later version they
+    // wrote themselves, which a change request records as "human".
+    const edited =
+      ordered.some((v) => v.origin === "ai_edited") ||
+      ordered.slice(1).some((v) => v.origin === "human");
     if (edited) counts.aiEdited += 1;
     if (approved) {
       counts.aiApproved += 1;
@@ -163,7 +168,11 @@ export async function getOriginMetrics(
 ): Promise<OriginMetrics> {
   await getProject(ctx, projectId);
   const [requirements, prds, rows] = await Promise.all([
-    requirementRepository.listByProject(ctx, projectId),
+    // Every version, not just the current one: the counting rules above read the FIRST version to
+    // decide who proposed an artifact, and a change request writes its new version with origin
+    // "human" (PF-120). Handed only current versions, an AI requirement a person later refined
+    // counted as human-written and left the denominator.
+    requirementRepository.listVersions(ctx, projectId),
     prdRepository.listByProject(ctx, projectId),
     backlogRepository.load(ctx, projectId),
   ]);
