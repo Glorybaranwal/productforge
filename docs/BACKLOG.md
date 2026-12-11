@@ -1345,3 +1345,23 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     is tracked separately, in `reviews`, which is why it has not bitten.
   - **Done when:** either those gaps test "not APPROVED and not REJECTED" instead of "is DRAFT", or the two
     unused values leave the enum.
+
+- [x] **PF-123 — Production could serve demo output with nothing to say so** · M0 Platform ·
+  branch `m1-csv-pinned` · Depends on: —
+  - Found by auditing `docs/DEPLOY.md` against the code before PF-064 runs it, the way PF-117 audited the
+    manual. Six variables in `.env.example` were absent from the guide; five were correctly absent, and
+    `AI_PROVIDER` was the one that mattered.
+  - **The risk:** ADR-011 makes the presence of `OPENAI_API_KEY` the switch between the model and the demo
+    engine, so a key that is missing, misspelled or set in the wrong Vercel environment reads as "no key" and
+    the demo engine answers. It invents requirements carrying evidence labels and source quotes — the exact
+    shape of real analysis of the customer's brief — and neither the page nor the response says which engine
+    produced it. `DEPLOY.md` listed `OPENAI_API_KEY` under "optional".
+  - **Done:** `getLLMClient` refuses in production unless a key is set or `AI_PROVIDER=demo` asks for the demo
+    engine. 500 with "The AI service isn't configured"; the variable to set goes to the log, not the user.
+    Nothing changes outside production. ADR-053, and `DEPLOY.md` now states the requirement, plus the
+    rate-limit variables and `DATABASE_CA_CERT_FILE` that it had never mentioned.
+  - **Red-checked:** remove the guard and the first of five cases fails — production with no key hands back a
+    demo client. The other four pin that `AI_PROVIDER=demo` still works, that a key still wins, that
+    `AI_PROVIDER=demo` beats a key, and that development is untouched.
+  - **Not done, deliberately:** no startup check. It would take the whole app down for a fault that only
+    affects generation, while reading existing work stays useful. ADR-053 records that.

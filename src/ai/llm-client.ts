@@ -1,3 +1,6 @@
+import { AppError } from "@/src/lib/errors";
+import { logger } from "@/src/lib/logger";
+
 import { createDemoClient } from "./demo/demo-client";
 import { createOpenAIClient } from "./openai-client";
 import type { LLMClient } from "./types";
@@ -36,6 +39,22 @@ export function getLLMClient(): LLMClient {
   const env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {};
   if (env.OPENAI_API_KEY && env.AI_PROVIDER !== "demo") {
     return createOpenAIClient({ apiKey: env.OPENAI_API_KEY, model: env.OPENAI_MODEL });
+  }
+  /**
+   * In production the demo engine is only ever a deliberate choice (PF-123). ADR-011 made the key's
+   * presence the switch, which means a missing or misspelled OPENAI_API_KEY reads as "no key" and
+   * falls through to here. The demo engine then answers with invented requirements carrying evidence
+   * labels and source quotes — output that looks exactly like real analysis of the customer's brief,
+   * with nothing on the page to say otherwise. A 500 is the kinder failure.
+   */
+  if (env.NODE_ENV === "production" && env.AI_PROVIDER !== "demo") {
+    logger.error("No AI provider is configured", {
+      hint: "Set OPENAI_API_KEY, or set AI_PROVIDER=demo to run the demo engine on purpose.",
+    });
+    throw new AppError(
+      "INTERNAL",
+      "The AI service isn't configured. Please contact your administrator.",
+    );
   }
   return createDemoClient();
 }

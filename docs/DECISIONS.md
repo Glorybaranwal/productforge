@@ -1475,3 +1475,29 @@ metric's job is to interpret those rows, not to have them bent to suit it.
 decided a change request — the AI denominator grows and `humanShare` falls. Both numbers were wrong before;
 no stored data changes, since this is a read. `aiTakenAsIs` is now narrower, which is the point: it means the
 team accepted the AI's text untouched.
+
+### ADR-053 — In production the demo engine must be asked for, never fallen back to (PF-123)
+
+**Status:** accepted · 11 December 2026
+
+ADR-011 made the presence of `OPENAI_API_KEY` the switch between the real model and the demo engine. That is
+the right default for development, where it means the app runs with no setup at all. In a deployment it has a
+failure mode: a key that is missing, misspelled, or set in the wrong Vercel environment reads as "no key",
+and the demo engine answers instead. Its output is not visibly fake — invented requirements carrying
+evidence labels and source quotes, which is exactly what the product claims to derive from the customer's own
+brief. Nothing on the page, and nothing in the response, says which engine produced it.
+
+So `getLLMClient` now refuses when `NODE_ENV === "production"` and there is no key, unless `AI_PROVIDER=demo`
+says the demo engine is wanted. The request fails with a 500 and "The AI service isn't configured"; the
+operator's fix goes to the log, not to the user, since the user cannot act on it. Outside production nothing
+changes, which is why the dev flow and every suite here are untouched.
+
+The alternative was a startup check that refuses to boot. Rejected for now: it would take the whole app down
+for a misconfiguration that only affects generation, and reading pages, exports and the audit trail of
+existing work stays useful while the key is being fixed. `agent_runs.provider` already records which engine
+answered each run, so the damage from before this change is auditable rather than lost.
+
+**Consequences:** a demo deployment must set `AI_PROVIDER=demo` explicitly — `docs/DEPLOY.md` now says so, and
+`OPENAI_API_KEY` has moved out of its "optional" list. `next build` runs with `NODE_ENV=production`, but no
+build-time path reaches `getLLMClient` (its only caller is `runStage`, which runs per request), so a build
+without a key still succeeds.
