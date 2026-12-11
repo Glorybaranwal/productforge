@@ -49,13 +49,29 @@ a chat.
    encrypted, but nothing checks who is on the other end. The failure is silent, which is why it is worth saying
    twice.
 
+**One of these two is required** (PF-123, ADR-053):
+
+- `OPENAI_API_KEY`: your OpenAI key. Generation uses the real model whenever this is set.
+- `AI_PROVIDER=demo`: run the deterministic demo engine deliberately — right for a demo deployment, wrong
+  for anyone's real project.
+
+Set one or the other. With neither, a generation request now fails with a 500 and "The AI service isn't
+configured", and the server log names the variable to set. Until PF-123 it fell back to the demo engine
+instead, which answers with invented requirements carrying evidence labels and source quotes — output that
+reads exactly like real analysis of the brief, with nothing on the page to say otherwise. A misspelled key
+is the likely way to hit this, since the key's presence is the switch (ADR-011).
+
 These variables are optional:
 
-- `OPENAI_API_KEY`: your OpenAI key. Without it, the demo AI engine answers instead of a real model.
 - `OPENAI_MODEL`: the model name. Leave it empty to use the default.
 - `AI_RUNS_PER_USER_PER_MINUTE`: how many AI runs one user may start in a minute.
 - `AI_MONTHLY_TOKEN_BUDGET_PER_WORKSPACE`: how many tokens one workspace may use in a calendar month (UTC).
 - `AUTH_OAUTH_PROVIDERS`: leave it unset unless you have turned on GitHub sign-in in Supabase.
+- `RATE_LIMIT_READ_PER_MIN`, `RATE_LIMIT_WRITE_PER_MIN`, `RATE_LIMIT_GENERATE_PER_MIN`,
+  `RATE_LIMIT_EXPORT_PER_MIN`, `RATE_LIMIT_UPLOAD_PER_MIN`: per-route request limits. Each has a default;
+  set one only to move it.
+- `DATABASE_CA_CERT_FILE`: a path to the certificate file, instead of pasting the certificate into
+  `DATABASE_CA_CERT`. Use one or the other, not both.
 
 The two `NEXT_PUBLIC_` values are built into the site. If you change either one, deploy again so the change takes
 effect.

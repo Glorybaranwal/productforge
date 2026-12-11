@@ -1179,8 +1179,11 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
 
 ## Later (not scheduled)
 
-- Jira API sync · team collaboration / comments · duplicate-story detection (embeddings) · release notes ·
-  domain templates · analytics · queue worker for long jobs (Redis/BullMQ)
+- Jira API sync · team collaboration / comments · domain templates · analytics · queue worker for long
+  jobs (Redis/BullMQ) · duplicate-story detection with embeddings (**PF-099 already did the
+  deterministic half**; only the pgvector part is left)
+- Release notes came off this list and were built — see PF-113. Keep this line honest: it is read as
+  the list of what does not exist yet, and a stale entry gets finished work re-proposed as new.
 
 - [x] **PF-109 — Reject unknown keys at the export boundary** · Module 5 (exports) ·
   branch `m5-export-strict-options` · Depends on: —
@@ -1235,3 +1238,130 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     it; deleting loses work. If they are demo rows, re-seeding is honest and cheapest.
   - **Done when:** no row breaks the checks, and `ALTER TABLE ... VALIDATE CONSTRAINT` has run for all
     six, so the rule covers every row and not only the new ones. No snapshot change is needed.
+
+- [x] **PF-113 — Cover the release-notes builder** · Module 6 (intelligence) ·
+  branch `m6-release-notes-tests` · Depends on: —
+  - 270 lines and a public route with no test of any kind. The two defects it has already had were found
+    by reading a generated document, so nothing protected them from coming back.
+  - **Done:** eight cases over `releaseNotes`, which is pure, so every claim its comments make is checkable
+    without a database. Both defects are now regressions — PRD v1 carries the requirements confirmed at
+    Gate 1 rather than reading empty, and a requirement a change request carried is reported once, under
+    that change. Also the span boundary `(from, to]`, the open span appearing only when it holds something,
+    spans newest first, undated records counted rather than dropped, a story dated by its first approval,
+    and drafts ignored.
+  - **Red-checked, all three that matter:** drop the Gate 1 originals and the first test fails; remove the
+    double-report guard and only the second fails; make the span end exclusive and only the boundary fails.
+  - **Left:** nothing — PF-119 closed this out.
+
+- [x] **PF-118 — Give the QA stage a suite of its own** · AI Core · branch `m1-csv-pinned` ·
+  Depends on: —
+  - Found during the Module 4 review: `src/ai/stages/qa.stage.ts` was the only stage with no direct
+    test. It was reached through `prompt-injection.test.ts`, which calls `renderPrompt` and never runs
+    the stage, and through `backlog.eval.ts`, which needs a model key, so CI never ran it.
+  - **Why it mattered:** `persist` filters the model's criteria by story code, so a criterion addressed
+    to a story that was never in the input is dropped without a word. `qaRules[0]` is the only thing
+    turning that silent loss into a failed run, and nothing was holding it in place.
+  - **Done:** six cases in `tests/integration/ai/qa-stage.test.ts` driving the real `qaStage()` with a
+    stubbed `LLMClient` — a control (criteria saved as DRAFT, `origin = 'ai'`, linked to the run), the
+    unknown-story attack, a story left with one criterion, criteria that are all happy-path, the
+    CONFLICT when no draft needs criteria, and `storyIds` narrowing the run.
+  - **Red-checked, both rules:** remove `qaRules[0]` and the run *succeeds* with the criterion silently
+    dropped — exactly the failure the rule exists to prevent — and only that test fails; remove the
+    `missingCriteria` rule and only the two shape tests fail.
+  - **Then the seventh case, the one left open at first:** an approved story cannot be handed back to the
+    stage even by explicit id — `selectStories` filters to drafts before it reads `storyIds`, so the request
+    is refused with CONFLICT (CLAUDE.md §7.6). Setting it up needed the whole chain, since Gate 3 will not
+    take a story without criteria and tasks. **Red-checked:** drop the draft filter and the stage accepts it
+    with no refusal, and `replaceChildren` would overwrite a frozen story's criteria.
+  - **Left:** the stage's prompt rendering stays covered only by the prompt-injection suite.
+
+- [x] **PF-119 — Cover the release-notes document and its wrappers** · Module 6 (intelligence) ·
+  branch `m1-csv-pinned` · Depends on: PF-113
+  - PF-113 left three things untested: the markdown renderer, which is the part a person actually reads
+    and where both of the builder's known defects were found, and the two service wrappers.
+  - **Done, renderer (7 cases, in the same unit file so they render the real builder's output rather than
+    a hand-built shape):** the dated sections newest first, the day alone and never a timestamp, a change
+    rendered as the versions it moved between, the "Nothing was agreed in this span" line, the
+    before-first-approval message, and the open span's heading naming the **newest** approved version —
+    it reads `find` over a list that was just reversed, so an un-reversed list would misdate the section.
+  - **Done, wrappers (3 cases):** the v1 span assembled from the four repository reads rather than a
+    fixture, the filename slug (including punctuation), and **the export's audit entry (SEC-06)** with its
+    `spans`/`undated` details. Red-checked: drop `recordExport` and only that test fails.
+  - **One defect found and fixed:** the undated-records line read "_1 record carry no decision date_" in
+    every exported document. Now "record carries" / "records carry" by the count. One line, and the test
+    that found it failed on the old text first.
+  - **Left:** the `|| "project"` slug fallback is unreached — a project whose name has no alphanumeric
+    character at all would be needed, and `createProject` validation makes that awkward to set up.
+
+- [x] **PF-120 — The AI-vs-human metric counted a refined requirement as human-written** · Module 6
+  (intelligence) · branch `m1-csv-pinned` · Depends on: —
+  - Found by sweeping for source files no test names: `src/modules/impact/origin.ts`, 171 lines behind an
+    API route and a dashboard page, answering the PRD's "AI artifact approval rate >= 80%", with no test of
+    any kind. The sweep's other hit, `traceability/matrix.ts`, is covered end-to-end and is left for later.
+  - **The defect:** `getOriginMetrics` passed `listByProject` (current versions only) to a function built to
+    fold versions by code. A change request writes its new requirement version with `origin: "human"`
+    (`impact/decide.ts`), so an AI requirement a person later refined counted as human-written and left the
+    AI denominator — the exact failure the file's comments forbid. Proven before the fix: `aiProposed` fell
+    from 9 to 8 across one approved change request.
+  - **Done:** `listVersions`, plus `edited` recognising both ways a person changes the AI's work — an
+    in-place `ai_edited` draft and a later `human` version. ADR-052. 10 unit cases over `tally` and
+    `originMetrics` (the four counting rules, the pending/decided division, the PRD folded into one
+    artifact) and 2 integration cases driving a real change request through the services.
+  - **Red-checked:** the integration test fails on the old read (9 → 8); the in-place-edit unit test fails on
+    a first attempt at `edited` that looked only at later versions, which is how that regression was caught
+    before it was committed.
+  - **Also:** `toBeCloseTo` added to `scripts/lib/vitest-shim.mjs`, which had no shim for it, so the local
+    runner silently could not check that assertion. Red-checked against a wrong expected value.
+  - **Left:** `tally`'s rejection branch reads the last version's status, so an artifact rejected at v2 and
+    re-drafted at v3 counts as pending — correct, but untested against a real re-draft flow.
+
+- [x] **PF-121 — Cover the traceability matrix's middle ground** · Module 6 (intelligence) ·
+  branch `m1-csv-pinned` · Depends on: —
+  - The sweep's second hit. Unlike PF-120 this one turned out to be **well covered under another name**:
+    the API suite drives the full chain (80 → 100), a rejected story, stale stories and the CSV export, and
+    `scale.test.ts` pins its shape at 200 stories. No new suite was warranted — only the branches none of
+    them reach.
+  - **Done, three cases:** a requirement whose only story loses its criteria reads `incomplete` rather than
+    `in_review` (score 3/5, `coverage.testable` down one, a `no_criteria` warning naming the story); a story
+    pointing at a requirement that was never approved is an `orphan_story` **blocker**; and the matrix's
+    choice to judge each step per requirement rather than per story.
+  - **That third one is a reading, not a bug, and is pinned as such:** a step is met if ANY live story
+    carrying the requirement meets it, so a requirement can read testable *and* estimated while no single
+    story is both. The test asserts the compensating half too — each unfinished story is still named in the
+    gap list — because that is what a reader relies on. Worth knowing before anyone "tidies" `some` to
+    `every`.
+  - **Red-checked, each failing only its own test:** `&&` → `||` in the status ladder, `unknownCodes` forced
+    empty, and `some` → `every` on the criteria step.
+
+- [ ] **PF-122 — `findGaps` only knows DRAFT, but the status enum has five values** · Module 6
+  (intelligence) · Depends on: — *(latent: nothing writes those statuses today)*
+  - `ARTIFACT_STATUS` is `DRAFT | REVIEW | APPROVED | REJECTED | NEEDS_REVIEW`. In `matrix.ts`, `live` and
+    the orphan and stale gaps correctly use "not REJECTED", but the missing-criteria, missing-tasks and
+    "not approved yet" gaps all test `status === "DRAFT"`. A story in `REVIEW` or `NEEDS_REVIEW` would
+    therefore produce **no gap at all** — the matrix would report nothing left to do while an unreviewed,
+    unfinished story sat in the backlog.
+  - Nothing in `src/` or `app/` writes either status today (grepped), so this is not a live defect and was
+    not "fixed" on a guess. It becomes one the day a review state is introduced — PF-053's "needs review"
+    is tracked separately, in `reviews`, which is why it has not bitten.
+  - **Done when:** either those gaps test "not APPROVED and not REJECTED" instead of "is DRAFT", or the two
+    unused values leave the enum.
+
+- [x] **PF-123 — Production could serve demo output with nothing to say so** · M0 Platform ·
+  branch `m1-csv-pinned` · Depends on: —
+  - Found by auditing `docs/DEPLOY.md` against the code before PF-064 runs it, the way PF-117 audited the
+    manual. Six variables in `.env.example` were absent from the guide; five were correctly absent, and
+    `AI_PROVIDER` was the one that mattered.
+  - **The risk:** ADR-011 makes the presence of `OPENAI_API_KEY` the switch between the model and the demo
+    engine, so a key that is missing, misspelled or set in the wrong Vercel environment reads as "no key" and
+    the demo engine answers. It invents requirements carrying evidence labels and source quotes — the exact
+    shape of real analysis of the customer's brief — and neither the page nor the response says which engine
+    produced it. `DEPLOY.md` listed `OPENAI_API_KEY` under "optional".
+  - **Done:** `getLLMClient` refuses in production unless a key is set or `AI_PROVIDER=demo` asks for the demo
+    engine. 500 with "The AI service isn't configured"; the variable to set goes to the log, not the user.
+    Nothing changes outside production. ADR-053, and `DEPLOY.md` now states the requirement, plus the
+    rate-limit variables and `DATABASE_CA_CERT_FILE` that it had never mentioned.
+  - **Red-checked:** remove the guard and the first of five cases fails — production with no key hands back a
+    demo client. The other four pin that `AI_PROVIDER=demo` still works, that a key still wins, that
+    `AI_PROVIDER=demo` beats a key, and that development is untouched.
+  - **Not done, deliberately:** no startup check. It would take the whole app down for a fault that only
+    affects generation, while reading existing work stays useful. ADR-053 records that.

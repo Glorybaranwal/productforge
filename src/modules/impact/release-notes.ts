@@ -217,7 +217,7 @@ export function releaseNotesToMarkdown(projectName: string, notes: ReleaseNotes)
   }
   if (notes.undated > 0) {
     lines.push(
-      `_${notes.undated} record${notes.undated === 1 ? "" : "s"} carry no decision date and could not be placed._`,
+      `_${notes.undated} ${notes.undated === 1 ? "record carries" : "records carry"} no decision date and could not be placed._`,
       "",
     );
   }

@@ -176,6 +176,12 @@ function matchers(actual, negated = false) {
     toHaveLength: (n) => check(actual?.length === n, `expected length ${n}, got ${actual?.length}`),
     toHaveProperty: (k) => check(actual?.[k] !== undefined, `expected property ${k}`),
     toBeGreaterThan: (n) => check(actual > n, `expected ${show(actual)} > ${n}`),
+    // vitest's default is 2 decimal places, i.e. a difference under 0.005.
+    toBeCloseTo: (n, digits = 2) =>
+      check(
+        Math.abs(actual - n) < 10 ** -digits / 2,
+        `expected ${show(actual)} to be close to ${n} (${digits} digits)`,
+      ),
     toBeGreaterThanOrEqual: (n) => check(actual >= n, `expected ${show(actual)} >= ${n}`),
     toBeLessThan: (n) => check(actual < n, `expected ${show(actual)} < ${n}`),
     toBeLessThanOrEqual: (n) => check(actual <= n, `expected ${show(actual)} <= ${n}`),
