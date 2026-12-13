@@ -1422,6 +1422,23 @@ including whether the objects each migration should have left behind are actuall
 migration must still never be renumbered once applied anywhere other than a developer's own database, because
 the repair needs the old timestamp, and only the record carries it.
 
+#### Follow-up, 13 December 2026 (PF-127)
+
+It happened again, and the second time was mine. Restoring Drizzle's files from the merge base rebuilt
+`_journal.json` and appended 0018 with a fresh timestamp — hours after 0018 had already been applied to the
+owner's database. `db:migrate` refused on the next run with "records 1 migration(s) this journal does not
+contain", which is the guard this ADR added doing exactly its job, but at deploy time rather than commit time.
+
+**The rule, stated plainly: once a migration has been applied anywhere, its `when` is immutable.** Drizzle
+decides what is pending purely by timestamp, so editing the `when` of an applied migration makes the database
+hold a record the journal cannot explain. Restoring a generated file is not exempt — the journal is the one
+file in `meta/` that carries history rather than schema.
+
+`tests/unit/db/journal-timestamps.test.ts` now pins every entry's `when` by tag. Adding a migration adds a
+line to it; changing a line that is already there is the mistake, and the test says so before a commit lands.
+The repair that this ADR describes is encoded there too, as the one deliberate exception: 0014 sits one
+millisecond above 0015 so that it still read as pending.
+
 ### ADR-051 — The provenance checks go on NOT VALID, and are validated separately (PF-112)
 
 **Context:** `0014_origin_has_run` adds the six checks that make CLAUDE.md §7.3 an invariant rather than a

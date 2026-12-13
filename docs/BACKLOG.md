@@ -1477,3 +1477,20 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Done when:** `pnpm format` has been run once on those six files, `pnpm format:check` is clean, and CI
     runs it beside `lint` so the next drift fails a PR rather than accumulating. One command and a CI line;
     kept out of this branch because six unrelated files do not belong in a PR about the database.
+
+- [x] **PF-127 — A migration's timestamp is immutable once applied** · M0 Platform · branch
+  `m1-csv-pinned` · Depends on: —
+  - **What happened:** the owner ran `pnpm db:migrate` after PF-124, so 0018 was applied with journal
+    timestamp `1797140989869`. The next turn restored Drizzle's files from the merge base to undo a Prettier
+    reformat, which rebuilt `_journal.json` and re-appended 0018 with a **new** timestamp. The next
+    `db:migrate` refused: "records 1 migration(s) this journal does not contain".
+  - **The guard worked** — that refusal is ADR-050's own check, and it stopped before touching anything — but
+    it fired on a production database, which is the wrong place to learn this.
+  - **Done:** 0018's entry is back to `1797140989869`, so 0019 alone is pending. And
+    `tests/unit/db/journal-timestamps.test.ts` pins every entry's `when` by tag, with ADR-050's deliberate
+    0014/0015 inversion encoded as the one exception. Adding a migration adds a line; changing an existing
+    line is the mistake.
+  - **Red-checked against the real thing:** set 0018's `when` back to the wrong value and the test fails
+    naming both numbers.
+  - **Second time in this class** (PR #23's renumbering was the first, ADR-050). The rule is now written
+    down: restoring a generated file is not an exemption, because the journal carries history, not schema.
