@@ -175,7 +175,23 @@ Do these steps in this order.
 
 ## Smoke test
 
-Check these items on the production site after the last step.
+**Step 0, before anything else: open `https://<host>/api/health`.** It needs no sign-in, because it exists for
+the case where signing in is what is broken. A healthy deployment answers 200 with
+`{"ok":true,"authDriver":"supabase","dataDriver":"postgres","database":"up","migrations":<n>}`.
+
+Anything else names the fault:
+
+| What it says | What it means |
+| --- | --- |
+| `"problem":"drivers_disagree"` (503) | `DATA_DRIVER=postgres` with `authDriver` reading `demo` — the two `NEXT_PUBLIC_SUPABASE_*` values were missing **when the site was built**. Set them in the Production environment and **deploy again**: they are inlined at build time, so adding them without a rebuild changes nothing. This is what took the first deploy down: every signed-in page answered 500 and only the platform log said why. |
+| `"authDriver":"invalid"` (503) | `AUTH_DRIVER` is set to something other than `supabase` or `demo`. Unset it and let the Supabase variables decide. |
+| `"database":"down"` with `"code":"42P01"` (503) | The database answers but holds no migrations — run `pnpm db:migrate` against **that** database, not a local one. |
+| `"database":"down"` with another code or none | `DATABASE_URL`, the pooler host, or `DATABASE_CA_CERT` is wrong. The code is a Postgres SQLSTATE. |
+| `"migrations":<n>` lower than the journal's entry count | That database is behind: run `pnpm db:migrate`, then `pnpm db:state`. |
+
+It reports no secrets, no table names and no error messages — those go to the platform log.
+
+Then check these items on the production site.
 
 1. Sign in with an email link. You should land on the dashboard.
 

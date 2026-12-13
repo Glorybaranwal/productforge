@@ -1494,3 +1494,26 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     naming both numbers.
   - **Second time in this class** (PR #23's renumbering was the first, ADR-050). The rule is now written
     down: restoring a generated file is not an exemption, because the journal carries history, not schema.
+
+- [x] **PF-128 — A deployment that cannot say why it is broken** · M0 Platform · branch
+  `m1-csv-pinned` · Depends on: —
+  - **The outage:** the first production deploy answered **500 on every signed-in page** —
+    `/dashboard`, `/dashboard/projects/new`, `/api/projects` — while `/` rendered. The body was the masked
+    envelope, which `toErrorBody` only produces for a **non-`AppError`** throw, so the cause was never ours to
+    read: it went to the platform log and nowhere else.
+  - **Diagnosed by reading the path, not the logs** (which needed an account Claude could not reach):
+    `currentContext` meters first, and `checkRateLimit` **fails open** by design, so the counter was not it. The
+    next step is `dataBackend()`, which **throws a plain `Error`** when `DATA_DRIVER=postgres` meets an
+    `authDriver` of `demo` (ADR-021). `authDriver` returns `demo` whenever `AUTH_DRIVER` is unset **and** either
+    `NEXT_PUBLIC_SUPABASE_*` value is missing — and those are inlined **at build time**, which `DEPLOY.md`
+    already warned about. The giveaway: a browser pane that never signed in appeared to have a session, which
+    only demo auth does.
+  - **Done:** `GET /api/health`, unauthenticated because it must answer when authentication is what is broken.
+    It reports the two driver names, whether the database answers, how many migrations it records, and a
+    SQLSTATE on failure — no secrets, no table names, no error strings. 503 when unhealthy. `DEPLOY.md`'s smoke
+    test now starts there, with a table mapping each answer to its fix.
+  - **4 cases, and the one that matters reproduces the outage exactly** — `DATA_DRIVER=postgres` with
+    `AUTH_DRIVER=demo` gives 503 and `problem: "drivers_disagree"` — plus an invalid `AUTH_DRIVER`, the store
+    driver, and an assertion that no secret or connection string appears in the body.
+  - **The fix to the deployment itself is the owner's:** set both `NEXT_PUBLIC_SUPABASE_*` values in Vercel's
+    **Production** environment and redeploy, since a rebuild is what inlines them.
