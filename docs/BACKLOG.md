@@ -1376,3 +1376,25 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     returns **200**, the demo engine having quietly done the user's work, and the retry replays it.
   - **Not done, deliberately:** no startup check. It would take the whole app down for a fault that only
     affects generation, while reading existing work stays useful. ADR-053 records that.
+
+- [x] **PF-124 — Cross-check policies against grants, and revoke two that were dead** · M0 Platform ·
+  branch `m1-csv-pinned` · Depends on: —
+  - The audit question: what class of defect does the existing security coverage not see? `rls-grants` pins
+    table-level grants as a snapshot and `rls-writes` pins row behaviour in 58 cases, but nothing checked that
+    the two **agree** — and that gap already cost a bug. 0017's UPDATE policy on
+    `idempotency_records.completed_at` met an UPDATE that 0005 had revoked, which Postgres reports at runtime
+    on the one request that needs it. The snapshot could not see it because the fix is a *column* grant.
+  - **Done:** `tests/integration/db/rls-policy-grants.test.ts` reads `pg_policies`,
+    `role_table_grants` and `column_privileges` and asserts both directions — no grant without a policy to
+    use it, and no single-command policy without the matching grant. `FOR ALL` policies are exempt from the
+    second, since narrower grants beside one are how this schema says "read but never delete". A third case
+    asserts the catalogue was actually found, so the suite cannot pass on two empty queries.
+  - **Found two dead grants, both unused by any code:** UPDATE on `source_documents` (written once, removed
+    whole — the repository has no update at all) and DELETE on `discoveries` (inserted and updated in place;
+    the deletes in that repository target `requirements` and `clarifying_questions`). Both were already inert
+    under RLS, and both would have become live the day a permissive policy arrived. **Migration 0018**
+    revokes them; ADR-054; `rls-grants`'s snapshot narrowed to match; `pnpm db:state` probes both.
+  - **Red-checked against the real bug:** delete 0017's `GRANT UPDATE ("completed_at")` and direction B fails
+    with `idempotency_records: UPDATE policy, no grant`. Every PGlite suite re-run green afterwards:
+    rls-grants 4/4, rls-writes 58/58, rls 8/8, rls-members 5/5, provenance 6/6, repositories 7/7.
+  - **Needs the owner:** `pnpm db:migrate` for 0018, then `pnpm db:state` should show both probes at 0.
