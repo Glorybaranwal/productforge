@@ -50,7 +50,9 @@ describe("table privileges (ADR-023)", () => {
       api_keys: ["INSERT"],
       audit_logs: ["INSERT", "SELECT"],
       clarifying_questions: write,
-      discoveries: write,
+      // A discovery row is inserted and updated in place; nothing deletes one, so DELETE went with
+      // 0018 (PF-124).
+      discoveries: ["INSERT", "SELECT", "UPDATE"],
       // Epics, stories and PRD versions are never deleted (ADR-028, ADR-029).
       epics: ["INSERT", "SELECT", "UPDATE"],
       idempotency_records: ["INSERT", "SELECT"],
@@ -61,7 +63,9 @@ describe("table privileges (ADR-023)", () => {
       projects: write,
       requirement_changes: ["INSERT", "SELECT", "UPDATE"],
       requirements: write,
-      source_documents: write,
+      // A source is written once and removed whole; nothing updates one, so UPDATE went with 0018
+      // (PF-124).
+      source_documents: ["DELETE", "INSERT", "SELECT"],
       sprint_items: write,
       sprint_settings: ["INSERT", "SELECT", "UPDATE"],
       sprints: write,

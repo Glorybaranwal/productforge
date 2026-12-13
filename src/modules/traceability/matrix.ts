@@ -177,6 +177,14 @@ export function buildTraceability(
   };
 }
 
+/**
+ * Still on someone's plate: not approved and not rejected (PF-122). `ARTIFACT_STATUS` also allows
+ * REVIEW and NEEDS_REVIEW, and nothing writes either today — but testing for DRAFT alone means the
+ * day something does, the matrix reports nothing left to do while an unfinished story sits there.
+ * The gaps that count a story as finished work off this, not off one status.
+ */
+const unfinished = (s: { status: string }) => s.status !== "APPROVED" && s.status !== "REJECTED";
+
 const list = (codes: string[], max = 6) =>
   codes.length > max
     ? `${codes.slice(0, max).join(", ")} and ${codes.length - max} more`
@@ -219,7 +227,7 @@ function findGaps(
       action: { label: `Fix ${s.code}`, href: links.story(s.code) },
     });
   }
-  for (const s of stories.filter((x) => x.status === "DRAFT")) {
+  for (const s of stories.filter(unfinished)) {
     const missing = [
       s.criteria.negative + s.criteria.edge === 0 ||
       s.criteria.positive + s.criteria.negative + s.criteria.edge < 2
@@ -237,7 +245,7 @@ function findGaps(
       });
     }
   }
-  const drafts = stories.filter((x) => x.status === "DRAFT").map((x) => x.code);
+  const drafts = stories.filter(unfinished).map((x) => x.code);
   if (drafts.length) {
     gaps.push({
       kind: "not_approved",

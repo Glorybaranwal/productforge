@@ -62,6 +62,16 @@ const PROBES = [
     "0017 completed_at column grant",
     "select count(*)::int as n from information_schema.column_privileges where table_name = 'idempotency_records' and column_name = 'completed_at' and privilege_type = 'UPDATE' and grantee = 'authenticated'",
   ],
+  // 0018 revoked two privileges no policy permitted (PF-124). Expect 0 for both: a count of 1 means
+  // the revoke has not been applied here.
+  [
+    "0018 source_documents UPDATE revoked (expect 0)",
+    "select count(*)::int as n from information_schema.role_table_grants where table_name = 'source_documents' and privilege_type = 'UPDATE' and grantee = 'authenticated'",
+  ],
+  [
+    "0018 discoveries DELETE revoked (expect 0)",
+    "select count(*)::int as n from information_schema.role_table_grants where table_name = 'discoveries' and privilege_type = 'DELETE' and grantee = 'authenticated'",
+  ],
   // A CHECK validates the rows already there, so 0014 cannot apply while any row breaks it.
   [
     "rows breaking 0014 in epics",

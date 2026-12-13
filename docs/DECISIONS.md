@@ -1501,3 +1501,38 @@ answered each run, so the damage from before this change is auditable rather tha
 `OPENAI_API_KEY` has moved out of its "optional" list. `next build` runs with `NODE_ENV=production`, but no
 build-time path reaches `getLLMClient` (its only caller is `runStage`, which runs per request), so a build
 without a key still succeeds.
+
+### ADR-054 — Policies and grants are cross-checked, not just snapshotted (PF-124)
+
+**Status:** accepted · 13 December 2026
+
+`rls-grants.test.ts` pins the table-level grants as a snapshot, which catches a migration that reopens them.
+It is blind in the other direction, and its own comment says why: a column grant "is not table-level and so
+does not appear below". That blindness has already cost a bug. 0017 added an UPDATE policy for
+`idempotency_records.completed_at` while 0005 had revoked UPDATE on that table, so the policy promised a write
+the role could not perform. Postgres reports that as a privilege error at runtime, on the one request that
+needs it, and no test here saw it coming.
+
+So the agreement between the two is now asserted from the catalogue, in both directions:
+
+- **A grant no policy permits** is dead: the statement is allowed but RLS matches no row. It also becomes live
+  the day someone adds a permissive policy, which is the quiet way a revoked privilege comes back.
+- **A policy naming a command the role cannot perform** is dead the other way, and is the 0017 shape.
+
+A `FOR ALL` policy is the table's general row filter, so it satisfies the first direction for every command and
+is exempt from the second. Grants deliberately narrower than it are how this schema says "read but never
+delete" (ADR-028, ADR-029, ADR-036), and that remains the pattern.
+
+The check found two of the first kind, both already dead under RLS and both unused by any code: UPDATE on
+`source_documents`, which is written once and removed whole, and DELETE on `discoveries`, which is inserted and
+updated in place. Migration 0018 revokes them, so ADR-023's rule — signed-in users get "only what the policies
+use" — is now true of every table rather than aspirational. Grants are not modelled by Drizzle, as ADR-051
+found for `NOT VALID`, so 0018's snapshot is 0017's schema with a fresh id and the prevId chain.
+
+The alternative was to add the missing policies instead. Rejected: nothing in the product updates a source
+document or deletes a discovery row, so a policy would have been invented to justify a grant rather than the
+other way round.
+
+**Consequences:** `pnpm db:migrate` has to run for 0018, and `pnpm db:state` now probes both revokes (expect 0).
+A future migration that adds a policy for a command whose grant was revoked fails this suite with the table and
+command named, which is the failure 0017 should have had.

@@ -105,12 +105,8 @@
           "name": "audit_logs_workspace_id_workspaces_id_fk",
           "tableFrom": "audit_logs",
           "tableTo": "workspaces",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["workspace_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -119,12 +115,8 @@
           "tableFrom": "audit_logs",
           "tableTo": "users",
           "schemaTo": "auth",
-          "columnsFrom": [
-            "actor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -136,18 +128,14 @@
           "name": "audit_logs_select_member",
           "as": "PERMISSIVE",
           "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "using": "private.is_member(\"audit_logs\".\"workspace_id\")"
         },
         "audit_logs_insert_self": {
           "name": "audit_logs_insert_self",
           "as": "PERMISSIVE",
           "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "withCheck": "private.is_member(\"audit_logs\".\"workspace_id\") and \"audit_logs\".\"actor_id\" = (select auth.uid())"
         }
       },
@@ -244,12 +232,8 @@
           "name": "projects_workspace_id_workspaces_id_fk",
           "tableFrom": "projects",
           "tableTo": "workspaces",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["workspace_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -258,12 +242,8 @@
           "tableFrom": "projects",
           "tableTo": "users",
           "schemaTo": "auth",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -275,27 +255,21 @@
           "name": "projects_select_member",
           "as": "PERMISSIVE",
           "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "using": "private.is_member(\"projects\".\"workspace_id\")"
         },
         "projects_insert_manager": {
           "name": "projects_insert_manager",
           "as": "PERMISSIVE",
           "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "withCheck": "private.has_role(\"projects\".\"workspace_id\", array['owner', 'admin', 'pm'])"
         },
         "projects_update_manager": {
           "name": "projects_update_manager",
           "as": "PERMISSIVE",
           "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "using": "private.has_role(\"projects\".\"workspace_id\", array['owner', 'admin', 'pm'])",
           "withCheck": "private.has_role(\"projects\".\"workspace_id\", array['owner', 'admin', 'pm'])"
         },
@@ -303,9 +277,7 @@
           "name": "projects_delete_admin",
           "as": "PERMISSIVE",
           "for": "DELETE",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "using": "private.has_role(\"projects\".\"workspace_id\", array['owner', 'admin'])"
         }
       },
@@ -374,12 +346,8 @@
           "name": "workspace_members_workspace_id_workspaces_id_fk",
           "tableFrom": "workspace_members",
           "tableTo": "workspaces",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["workspace_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -388,12 +356,8 @@
           "tableFrom": "workspace_members",
           "tableTo": "users",
           "schemaTo": "auth",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -401,10 +365,7 @@
       "compositePrimaryKeys": {
         "workspace_members_workspace_id_user_id_pk": {
           "name": "workspace_members_workspace_id_user_id_pk",
-          "columns": [
-            "workspace_id",
-            "user_id"
-          ]
+          "columns": ["workspace_id", "user_id"]
         }
       },
       "uniqueConstraints": {},
@@ -413,27 +374,21 @@
           "name": "workspace_members_select_member",
           "as": "PERMISSIVE",
           "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "using": "\"workspace_members\".\"user_id\" = (select auth.uid()) or private.is_member(\"workspace_members\".\"workspace_id\")"
         },
         "workspace_members_insert": {
           "name": "workspace_members_insert",
           "as": "PERMISSIVE",
           "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "withCheck": "(\"workspace_members\".\"user_id\" = (select auth.uid()) and \"workspace_members\".\"role\" = 'owner' and private.workspace_owner(\"workspace_members\".\"workspace_id\") = (select auth.uid())) or (private.has_role(\"workspace_members\".\"workspace_id\", array['owner']) or (private.has_role(\"workspace_members\".\"workspace_id\", array['admin']) and \"workspace_members\".\"role\" <> 'owner'))"
         },
         "workspace_members_update_admin": {
           "name": "workspace_members_update_admin",
           "as": "PERMISSIVE",
           "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "using": "(private.has_role(\"workspace_members\".\"workspace_id\", array['owner']) or (private.has_role(\"workspace_members\".\"workspace_id\", array['admin']) and \"workspace_members\".\"role\" <> 'owner'))",
           "withCheck": "(private.has_role(\"workspace_members\".\"workspace_id\", array['owner']) or (private.has_role(\"workspace_members\".\"workspace_id\", array['admin']) and \"workspace_members\".\"role\" <> 'owner'))"
         },
@@ -441,9 +396,7 @@
           "name": "workspace_members_delete",
           "as": "PERMISSIVE",
           "for": "DELETE",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "using": "\"workspace_members\".\"user_id\" = (select auth.uid()) or (private.has_role(\"workspace_members\".\"workspace_id\", array['owner']) or (private.has_role(\"workspace_members\".\"workspace_id\", array['admin']) and \"workspace_members\".\"role\" <> 'owner'))"
         }
       },
@@ -511,12 +464,8 @@
           "tableFrom": "workspaces",
           "tableTo": "users",
           "schemaTo": "auth",
-          "columnsFrom": [
-            "owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["owner_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -528,27 +477,21 @@
           "name": "workspaces_select_member",
           "as": "PERMISSIVE",
           "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "using": "\"workspaces\".\"owner_id\" = (select auth.uid()) or private.is_member(\"workspaces\".\"id\")"
         },
         "workspaces_insert_own": {
           "name": "workspaces_insert_own",
           "as": "PERMISSIVE",
           "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "withCheck": "\"workspaces\".\"owner_id\" = (select auth.uid())"
         },
         "workspaces_update_admin": {
           "name": "workspaces_update_admin",
           "as": "PERMISSIVE",
           "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "using": "private.has_role(\"workspaces\".\"id\", array['owner', 'admin'])",
           "withCheck": "private.has_role(\"workspaces\".\"id\", array['owner', 'admin']) and private.workspace_owner(\"workspaces\".\"id\") = \"workspaces\".\"owner_id\""
         },
@@ -556,9 +499,7 @@
           "name": "workspaces_delete_owner",
           "as": "PERMISSIVE",
           "for": "DELETE",
-          "to": [
-            "authenticated"
-          ],
+          "to": ["authenticated"],
           "using": "\"workspaces\".\"owner_id\" = (select auth.uid())"
         }
       },
@@ -575,13 +516,7 @@
     "public.member_role": {
       "name": "member_role",
       "schema": "public",
-      "values": [
-        "owner",
-        "admin",
-        "pm",
-        "developer",
-        "qa"
-      ]
+      "values": ["owner", "admin", "pm", "developer", "qa"]
     }
   },
   "schemas": {},
