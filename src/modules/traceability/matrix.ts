@@ -6,6 +6,7 @@
 import { missingCriteria, missingTasks } from "@/src/ai/orchestrator/rules";
 import { PRD_SECTIONS, type PrdContent } from "@/src/modules/prd/schema";
 import type { Story } from "@/src/modules/stories/schema";
+import { duplicatePairs, duplicateThreshold } from "@/src/modules/stories/similarity";
 import type { BacklogContext } from "@/src/modules/stories/state";
 
 import { reviewGaps } from "./review-gaps";
@@ -162,6 +163,10 @@ export function buildTraceability(
     gaps: [
       ...reviewGaps(b, { ...links, story: storyHref }),
       ...findGaps(requirements, stories, b.prd !== null, { ...links, story: storyHref }),
+      // Approved stories only (PF-125): an embedding is written at approval, and comparing drafts
+      // would mean a model call on every read of this page. Appended last, after the blockers and
+      // the warnings that stop a sprint, because two similar stories may well both be wanted.
+      ...duplicateGaps(current, storyHref),
     ],
     totals: {
       stories: live.length,
@@ -184,6 +189,41 @@ export function buildTraceability(
  * The gaps that count a story as finished work off this, not off one status.
  */
 const unfinished = (s: { status: string }) => s.status !== "APPROVED" && s.status !== "REJECTED";
+
+/**
+ * How many duplicate pairs are worth printing. The scan is over every pair of approved stories, so a
+ * backlog that was generated twice produces pairs by the thousand (200 such stories is 19,900), and
+ * a gap list that long is not a list anyone reads — it buries the blockers above it. The worst few,
+ * then a count.
+ */
+const MAX_DUPLICATE_GAPS = 5;
+
+/** Possible duplicates among approved stories, worst first and bounded (PF-125). */
+function duplicateGaps(current: Story[], storyHref: (code: string) => string): Gap[] {
+  const pairs = duplicatePairs(
+    current.filter((s) => s.status === "APPROVED"),
+    duplicateThreshold(),
+  );
+  const gaps: Gap[] = pairs.slice(0, MAX_DUPLICATE_GAPS).map((pair) => ({
+    kind: "duplicate_story",
+    severity: "warning",
+    message: `${pair.codes[0]} and ${pair.codes[1]} look like the same story (${Math.round(
+      pair.score * 100,
+    )}% alike) — check before planning both`,
+    codes: [...pair.codes],
+    action: { label: `Open ${pair.codes[0]}`, href: storyHref(pair.codes[0]) },
+  }));
+  const rest = pairs.length - gaps.length;
+  if (rest > 0)
+    gaps.push({
+      kind: "duplicate_story",
+      severity: "warning",
+      message: `${rest} more pair${rest === 1 ? "" : "s"} of approved stories look alike — the backlog may have been generated twice`,
+      codes: [],
+      action: null,
+    });
+  return gaps;
+}
 
 const list = (codes: string[], max = 6) =>
   codes.length > max

@@ -1536,3 +1536,44 @@ other way round.
 **Consequences:** `pnpm db:migrate` has to run for 0018, and `pnpm db:state` now probes both revokes (expect 0).
 A future migration that adds a policy for a command whose grant was revoked fails this suite with the table and
 command named, which is the failure 0017 should have had.
+
+### ADR-055 — Duplicate detection is cosine over stored embeddings, not pgvector (PF-125)
+
+**Status:** accepted · 13 December 2026
+
+The Modules sheet has planned "story similarity with pgvector embeddings" since the beginning. Built as four
+smaller decisions instead, each because of something the product actually does:
+
+**Not pgvector.** A project compares its own approved stories against each other: tens of vectors, not
+millions. An ANN index buys nothing at that size and costs a Postgres extension the owner must enable, a
+column type the memory driver cannot hold, and a code path the demo and every suite here would never execute.
+`stories.embedding` is a nullable `jsonb` array and the comparison is cosine in a pure module, so the same
+code runs on both drivers. If a workspace ever holds enough stories for the scan to matter, the column can
+become a `vector` and the pure function keeps its signature.
+
+**Embedded at approval, not at generation.** Approved stories are the ones worth comparing — a draft is
+usually a near-duplicate of the story it will replace — and an approved row is frozen (ADR-006), so its
+vector never goes stale. It also means reading the traceability matrix never calls a model: the page works
+with no key, which is what the demo depends on.
+
+**Best effort, always.** `LLMClient.embed` is optional, and `embeddingsFor` swallows everything — a provider
+without the method, a refused key, a timeout, PF-123's own production guard throwing. Approval is the human
+action this product exists for (CLAUDE.md §7.7); nothing about it may wait on a model. A story approved
+without an embedding is simply never reported as a duplicate, which is honest: nobody checked it.
+
+**The threshold is 0.95, and it was measured.** On the demo backlog the closest pair of genuinely *different*
+stories scores **0.906**, because the demo embedder is word overlap and stories in one project share most of
+their vocabulary. A 0.9 default — the obvious guess, and the one first written — would have reported honest
+work as duplicated, in the demo. `STORY_DUPLICATE_THRESHOLD` overrides it, and the calibration case in
+`tests/integration/backlog/duplicates.test.ts` prints the number so the next person can re-measure against a
+real embedding model, which separates far more widely.
+
+Warnings are capped at five pairs plus a count. The scan is over every pair, so a backlog generated twice
+yields pairs by the thousand (200 such stories is 19,900), and a gap list that long buries the blockers above
+it. Severity is `warning`, never `blocker`: two similar stories may both be wanted, and the call is the PM's.
+
+**Consequences:** `pnpm db:migrate` has to run for 0019. Embeddings cost tokens at approval — one batched call
+per Gate 3 approve-all — which the run budget does not meter, since it counts generation (ADR-035); worth a
+line of its own on the Cost sheet if it ever shows up. With a real provider the scan grows with the square of
+a project's approved stories and the vector's width (1,536 against the demo's 64): 200 stories measured at
+15 ms here, so there is room, but PF-114's nightly monitor is where that belongs.

@@ -8,6 +8,7 @@
  */
 import { sql, type SQL } from "drizzle-orm";
 import {
+  jsonb,
   type AnyPgColumn,
   check,
   foreignKey,
@@ -153,6 +154,8 @@ export const stories = pgTable(
     // Who approved it, by name (a snapshot, like `prds.approved_by`).
     approvedBy: text("approved_by"),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
+    /** Written at approval for duplicate detection (PF-125, ADR-055). */
+    embedding: jsonb("embedding").$type<number[]>(),
   },
   (t) => [
     ...ownerKeys("stories", t),

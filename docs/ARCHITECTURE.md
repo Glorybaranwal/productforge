@@ -63,6 +63,16 @@ Runner (`src/ai/orchestrator/run-stage.ts`):
 | task | approved stories | technical tasks + estimates, suggested points |
 | impact | a proposed requirement change + the items rules found linked to it | summary + per-item severity and explanation (only listed items) |
 
+### Embeddings (PF-125, ADR-055)
+
+`LLMClient.embed(texts)` is optional: a provider that does not offer it, or a call that fails, means
+duplicate detection is off, never an error — approval must not depend on a model being reachable. The
+demo client embeds by hashed word overlap, so the demo and the suites exercise the real path offline.
+A story's vector is written to `stories.embedding` when it is **approved**; drafts are not embedded,
+so reading the traceability matrix never calls a model. Similarity is cosine in `src/modules/stories/
+similarity.ts`, not pgvector: a project compares tens of vectors, so an index buys nothing and the
+code stays identical on the memory driver.
+
 ## Data model
 
 Common columns on generated entities: `id uuid`, `workspace_id`, `project_id`, `status`, `evidence`,
@@ -90,7 +100,12 @@ Common columns on generated entities: `id uuid`, `workspace_id`, `project_id`, `
 | idempotency_records | workspace_id, operation, key, result_id, created_by (primary key: workspace + operation + key) |
 | audit_logs | actor_id, entity_type, entity_id, action, diff jsonb |
 
-Status values: `DRAFT`, `REVIEW`, `APPROVED`, `REJECTED`, `NEEDS_REVIEW`.
+`stories.embedding jsonb` holds the approval-time vector for duplicate detection (PF-125); null for
+anything approved before 0019 or while no provider offered embeddings.
+
+Status values: `DRAFT`, `REVIEW`, `APPROVED`, `REJECTED`, `NEEDS_REVIEW`. Only `DRAFT`, `APPROVED` and
+`REJECTED` are ever written today; the gap checks that ask "is this finished" test *not approved and
+not rejected* rather than "is DRAFT", so the other two cannot go unreported (PF-122).
 Versioning: ADR-006. RLS: every table filtered by membership in `workspace_id`.
 
 ## API

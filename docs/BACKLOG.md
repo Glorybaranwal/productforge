@@ -1419,8 +1419,8 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     rls-grants 4/4, rls-writes 58/58, rls 8/8, rls-members 5/5, provenance 6/6, repositories 7/7.
   - **Needs the owner:** `pnpm db:migrate` for 0018, then `pnpm db:state` should show both probes at 0.
 
-- [ ] **PF-125 — Duplicate story detection** · Module 6 (intelligence) · Depends on: PF-064, PF-063
-      *(Release: Later — the last component on the Modules sheet with no code behind it)*
+- [x] **PF-125 — Duplicate story detection** · Module 6 (intelligence) · branch `m1-csv-pinned` ·
+      Depends on: — *(Release: Later — the last component on the Modules sheet with no code behind it)*
   - The Modules sheet has carried "Duplicate detection · Story similarity with pgvector embeddings · Later"
     since the plan was written, and it is the only row there that has never had a task. Filed now so it is
     tracked rather than remembered: nothing in `src/` mentions embeddings, pgvector or similarity.
@@ -1437,6 +1437,31 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Done when:** two near-identical approved stories in one project produce one warning naming both codes;
     an unrelated story produces none; the threshold is in env with its default recorded in an ADR; and the
     embedding call is behind `src/ai/llm-client.ts` like every other model call (CLAUDE.md §7.1).
+  - *2026-12-13:* **built, and smaller than the plan.** ADR-055 records the four decisions: no pgvector (a
+    project compares tens of vectors, and ordinary rows keep the code identical on the memory driver, so the
+    demo and every suite run the real path); embedded at **approval**, so reading the matrix never calls a
+    model and a frozen row's vector never goes stale; `LLMClient.embed` **optional** and the write **best
+    effort**, because approval is the human action the product exists for and must not wait on a model; and
+    the threshold measured rather than guessed.
+  - **The measurement is the part worth keeping:** on the demo backlog the closest pair of genuinely
+    *different* stories scores **0.906**, so the 0.9 default I first wrote would have cried duplicate over
+    honest work. It is 0.95, `STORY_DUPLICATE_THRESHOLD` overrides it, and a calibration case prints the
+    number so it can be re-measured against a real embedding model.
+  - **Found while testing my own code:** one gap per pair meant a backlog generated twice produced pairs by
+    the thousand — 200 such stories is 19,900 — burying the blockers above them. Capped at five plus a count.
+  - 17 new cases: 10 unit over the arithmetic (including vectors of different lengths, which is what a
+    provider switch leaves behind, and a story with no embedding being *skipped* rather than scored 0) and 7
+    integration end-to-end (embedding written only at approval, the clean backlog staying silent, the
+    duplicate reported as a `warning` last in the list, the cap, approval surviving a **broken** embedder,
+    and a provider with no `embed` method at all).
+  - **Red-checked:** stop writing the embedding at approval and three cases fail; drop the matrix mapping and
+    only the matrix case fails. Regression sweep green: api/traceability 5/5, incomplete 4/4, cross-workspace
+    6/6, scale 2/2, invariants 8/8, api/backlog 4/4, api/sprints 9/9, origin-metrics 2/2, release-notes 3/3,
+    jira-csv-attacks 8/8, and the RLS suites after 0019 (policy-grants 3/3, grants 4/4, writes 58/58).
+  - **Needs the owner:** `pnpm db:migrate` for **0019**, which adds `stories.embedding jsonb`. No grant is
+    needed — UPDATE on `stories` is table-level (ADR-023) — and PF-124's cross-check confirms it.
+  - **Left:** no UI beyond the matrix warning, and nothing re-embeds a story approved before 0019, so a
+    duplicate is only found among stories approved from here on.
 
 - [ ] **PF-126 — `pnpm format:check` fails on a clean checkout** · M0 Platform · Depends on: —
   - Six files have drifted out of Prettier's style on `main`: `demo-deploy/index.html`,
