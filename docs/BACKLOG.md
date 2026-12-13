@@ -1437,3 +1437,18 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Done when:** two near-identical approved stories in one project produce one warning naming both codes;
     an unrelated story produces none; the threshold is in env with its default recorded in an ADR; and the
     embedding call is behind `src/ai/llm-client.ts` like every other model call (CLAUDE.md §7.1).
+
+- [ ] **PF-126 — `pnpm format:check` fails on a clean checkout** · M0 Platform · Depends on: —
+  - Six files have drifted out of Prettier's style on `main`: `demo-deploy/index.html`,
+    `src/lib/data-backend.ts`, `tests/ai-evals/report.ts`, `tests/helpers/documents.ts`,
+    `tests/integration/exports/jira-csv-attacks.test.ts`, `tests/unit/db/ssl.test.ts`. None is a formatting
+    *error* — the code is fine — but `pnpm format:check` reports all six, so the script is useless as a gate
+    and nobody can run `pnpm format` without an unrelated diff.
+  - It drifted because nothing enforces it: `ci.yml` runs `lint`, `typecheck`, `test` and the client scan, and
+    never Prettier. That is also how it went unnoticed.
+  - **Found by walking into it:** `pnpm format` would have reformatted all 17 Drizzle snapshots too, because
+    `.prettierignore` did not cover `src/db/migrations/meta/`. That part is fixed here — Drizzle owns those
+    files and they are now ignored, like `*.md` already was.
+  - **Done when:** `pnpm format` has been run once on those six files, `pnpm format:check` is clean, and CI
+    runs it beside `lint` so the next drift fails a PR rather than accumulating. One command and a CI line;
+    kept out of this branch because six unrelated files do not belong in a PR about the database.

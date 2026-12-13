@@ -9,3 +9,6 @@ tests/ai-evals/reports
 
 # Hand-written docs: keep their table layout as authored.
 *.md
+
+# Drizzle writes the migration snapshots and journal; keep them exactly as generated.
+src/db/migrations/meta/
