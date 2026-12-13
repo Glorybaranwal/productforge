@@ -89,6 +89,31 @@ describe("PF-121: the traceability matrix's middle ground", () => {
     expect(gap.message).toContain("FR-999");
   });
 
+  it("a story awaiting review is still unfinished work, whatever status it is parked in", async () => {
+    // PF-122: `ARTIFACT_STATUS` allows REVIEW and NEEDS_REVIEW as well as DRAFT. Nothing writes
+    // either today, so this is the day-one test for the day something does: the gaps have to follow
+    // "not approved and not rejected", because a story parked in review with no criteria is exactly
+    // the work a reader needs the matrix to name.
+    const { code, story } = await soleStory();
+    await transact((state) => {
+      const s = state.stories.find((x) => x.id === story.id)!;
+      s.status = "REVIEW";
+      state.criteria = state.criteria.filter((c) => c.storyId !== story.id);
+    });
+
+    const t = await trace();
+    // Not rejected, so it still carries its requirement.
+    const r = t.requirements.find((x) => x.code === code)!;
+    expect(r.steps).toMatchObject({ story: true, criteria: false });
+    expect(r.stories.map((x) => x.code)).toContain(story.code);
+
+    const mine = t.gaps.filter((g) => g.codes.includes(story.code));
+    expect(mine.map((g) => g.kind)).toEqual(
+      expect.arrayContaining(["no_criteria", "not_approved"]),
+    );
+    expect(mine.find((g) => g.kind === "not_approved")!.message).toContain("not approved yet");
+  });
+
   it("counts coverage per requirement, and still names every unfinished story", async () => {
     // Deliberate reading: a step is met if ANY live story carrying the requirement meets it, so a
     // requirement can read testable and estimated while no single story is both. What keeps that

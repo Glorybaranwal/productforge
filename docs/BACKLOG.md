@@ -887,8 +887,8 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - The code was deleted rather than left behind a flag; the ADR is the artifact. If something is wanted sooner,
     the honest options are exact-title matching or a "most similar stories" list with no duplicate claim
 
-- [ ] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
-      Depends on: PF-013, PF-015
+- [~] **PF-083 — API keys for service-to-service calls** · Module 0 (platform) · branch `m0-api-keys` ·
+      Depends on: PF-013, PF-015 · *(code finished 2026-11-23; the box stayed unticked — see the last bullet)*
   - Browsers keep their Supabase JWT session (ADR-021); anything that is not a browser authenticates with a
     workspace API key, and **every key acts as the member who created it**, so no policy changes (ADR-036).
   - `api_keys` table + RLS + migration 0010: `workspace_id`, `user_id` (issuer), `name`, `prefix`, `secret_hash`,
@@ -921,6 +921,12 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     approve route, after revocation, after expiry, and once its member is removed from the workspace; the route
     matrix test calls every write route with a `read` key and gets 403; no test or log line ever contains a
     plaintext key.
+  - *2026-12-13:* **status corrected to `[~]`, and what is left is one empirical check.** Every code and test
+    clause is met: the suites exist for the refusals and the route matrix, and the leak clause holds by
+    construction — `src/lib/logger.ts`'s `SECRET_VALUE` redacts `pf_(live|test)_<prefix>_<secret>`, the exact
+    format `mintApiKey` produces, and `SECRET_KEY` redacts any field named like a key. What nobody has done is
+    the live half: make a key in the settings UI and read `GET /api/projects` with it from `curl`. That needs a
+    running app, so it belongs with PF-060/PF-064.
 
 - [x] **PF-086 — PF-083 follow-ups from the final review** · Module 0 (platform) · branch `m0-api-key-polish` ·
       Depends on: PF-083
@@ -990,8 +996,8 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     pins the POST still refusing a read key.
   - **Done when:** the Jira export can be driven by a `read` key, or this is closed with the reason recorded.
 
-- [ ] **PF-084 — HTTP rate limits and `Retry-After`** · Module 0 (platform) · branch `m0-rate-limit` ·
-      Depends on: PF-083
+- [x] **PF-084 — HTTP rate limits and `Retry-After`** · Module 0 (platform) · branch `m0-rate-limit` ·
+      Depends on: PF-083 · *(finished 2026-11-23; box ticked 2026-12-13, see the last bullet)*
   - Today only AI runs, sign-in and live views are metered (PF-062); the other 42 routes are not, and no 429
     anywhere sets a `Retry-After` header, so a well-behaved client cannot back off.
   - `src/lib/rate-limit.ts`: fixed-window counters in Postgres keyed by principal (user id or API key id) and route
@@ -1005,6 +1011,13 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Done when:** a unit test shows a window counting and resetting; an integration test gets 429 with a
     `Retry-After` header on the 11th upload inside a minute; two separate contexts share one counter (PGlite);
     the AI budget's 429 carries the header.
+  - *2026-12-13:* **box ticked against the clauses, each with the test that meets it.** Windows floor and roll
+    over (`tests/unit/lib/rate-limit.test.ts`, including the last millisecond of a minute and the first of the
+    next); `Retry-After` is asserted on the limiter's own 429 and on both of the AI budget's, per-minute and
+    monthly (`tests/unit/ai/budget.test.ts`); the shared counter, the refusal with how long to wait, and the
+    first call of the next window are asserted against PGlite (`tests/integration/db/rate-limit-data.test.ts`);
+    the upload route's 11th call is in `tests/integration/api/rate-limit.test.ts`. The last two use `vi.mock`,
+    so they run in CI and not in Claude's VM.
   - *2026-11-23:* counter done (ADR-037): `rate_limit_hits` + migration 0011 + `src/lib/rate-limit.ts`,
     admin-written with every grant revoked, a one-statement upsert (25 concurrent calls → exactly 10 allowed),
     failing open with `logger.error`, and `Retry-After` on every `RATE_LIMITED` — including the AI budget's
@@ -1333,8 +1346,8 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Red-checked, each failing only its own test:** `&&` → `||` in the status ladder, `unknownCodes` forced
     empty, and `some` → `every` on the criteria step.
 
-- [ ] **PF-122 — `findGaps` only knows DRAFT, but the status enum has five values** · Module 6
-  (intelligence) · Depends on: — *(latent: nothing writes those statuses today)*
+- [x] **PF-122 — `findGaps` only knows DRAFT, but the status enum has five values** · Module 6
+  (intelligence) · branch `m1-csv-pinned` · Depends on: —
   - `ARTIFACT_STATUS` is `DRAFT | REVIEW | APPROVED | REJECTED | NEEDS_REVIEW`. In `matrix.ts`, `live` and
     the orphan and stale gaps correctly use "not REJECTED", but the missing-criteria, missing-tasks and
     "not approved yet" gaps all test `status === "DRAFT"`. A story in `REVIEW` or `NEEDS_REVIEW` would
@@ -1343,8 +1356,15 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - Nothing in `src/` or `app/` writes either status today (grepped), so this is not a live defect and was
     not "fixed" on a guess. It becomes one the day a review state is introduced — PF-053's "needs review"
     is tracked separately, in `reviews`, which is why it has not bitten.
-  - **Done when:** either those gaps test "not APPROVED and not REJECTED" instead of "is DRAFT", or the two
-    unused values leave the enum.
+  - **Done:** one named predicate, `unfinished` — not APPROVED and not REJECTED — behind all three gaps,
+    rather than the same status literal written out three times. Taken over the enum rather than trimmed from
+    it, because `REVIEW` and `NEEDS_REVIEW` are a review state the product may yet want, and the matrix should
+    not be what has to change when it arrives.
+  - Behaviour today is **identical**, which is the point: nothing writes those statuses, so the whole existing
+    traceability suite passes unchanged (incomplete 3/3 → 4/4, api/traceability 5/5). The new case parks a
+    story in `REVIEW` with no criteria and asserts it is still named — `no_criteria` and `not_approved` — and
+    still carries its requirement, since it is not rejected.
+  - **Red-checked:** put the predicate back to `status === "DRAFT"` and only that case fails.
 
 - [x] **PF-123 — Production could serve demo output with nothing to say so** · M0 Platform ·
   branch `m1-csv-pinned` · Depends on: —
@@ -1398,3 +1418,22 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     with `idempotency_records: UPDATE policy, no grant`. Every PGlite suite re-run green afterwards:
     rls-grants 4/4, rls-writes 58/58, rls 8/8, rls-members 5/5, provenance 6/6, repositories 7/7.
   - **Needs the owner:** `pnpm db:migrate` for 0018, then `pnpm db:state` should show both probes at 0.
+
+- [ ] **PF-125 — Duplicate story detection** · Module 6 (intelligence) · Depends on: PF-064, PF-063
+      *(Release: Later — the last component on the Modules sheet with no code behind it)*
+  - The Modules sheet has carried "Duplicate detection · Story similarity with pgvector embeddings · Later"
+    since the plan was written, and it is the only row there that has never had a task. Filed now so it is
+    tracked rather than remembered: nothing in `src/` mentions embeddings, pgvector or similarity.
+  - **Why it is not built yet, plainly:** it needs `create extension vector` in a migration the owner runs, an
+    embeddings call per story (so a model key and a budget line of its own — the run budget in ADR-035 counts
+    tokens, and embeddings are cheap but not free), and a similarity threshold that can only be chosen by
+    looking at real backlogs. None of those can be settled in Claude's VM, which has no network.
+  - **Shape, when it is picked up:** embed a story's title plus its as-a/I-want/so-that at approval time, not
+    at generation (approved stories are the ones worth comparing, and the row is frozen, so the vector never
+    goes stale); store it beside the story, not in a new table; compare a new draft against approved stories in
+    the same project only; surface a match as a `warning` gap in the traceability matrix, the same shape as
+    `orphan_story`, rather than as a blocker, because two stories sharing a requirement is normal and the call
+    is the PM's.
+  - **Done when:** two near-identical approved stories in one project produce one warning naming both codes;
+    an unrelated story produces none; the threshold is in env with its default recorded in an ADR; and the
+    embedding call is behind `src/ai/llm-client.ts` like every other model call (CLAUDE.md §7.1).
