@@ -1363,5 +1363,16 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Red-checked:** remove the guard and the first of five cases fails — production with no key hands back a
     demo client. The other four pin that `AI_PROVIDER=demo` still works, that a key still wins, that
     `AI_PROVIDER=demo` beats a key, and that development is untouched.
+  - **Then the half the guard alone does not cover, the two people who meet it:** 2 API cases. The user gets
+    the error envelope the page already renders verbatim (`useAction` → `action.error`), worded as something
+    they can act on — tell someone — with the variable to set kept out of it and in the log. No `agent_run`
+    is written, so nothing in the run log pretends the model was asked. The operator fixes the variable and
+    presses the same button, which sends the same `Idempotency-Key`: the retry does the work, under the id
+    the key reserved, leaving one key and one run rather than a second piece of work beside it.
+  - **That recovery was already correct, and not by luck:** `withReservedIdempotency`'s "reserved but never
+    created" branch was written for a crash between reserving and inserting, and a missing env var lands in
+    exactly the same place (PF-104). Now pinned — point that branch at a fresh id and the test fails.
+  - **The second red-check is the clearest statement of the risk:** with the guard removed the first request
+    returns **200**, the demo engine having quietly done the user's work, and the retry replays it.
   - **Not done, deliberately:** no startup check. It would take the whole app down for a fault that only
     affects generation, while reading existing work stays useful. ADR-053 records that.
