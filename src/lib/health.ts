@@ -25,7 +25,7 @@ export type Health = {
   migrations?: number;
   /** A Postgres SQLSTATE when a query failed: `42P01` is "nothing has been migrated here". */
   code?: string | null;
-  problem?: "drivers_disagree";
+  problem?: "drivers_disagree" | "store_driver_in_production" | "demo_auth_in_production";
 };
 
 export async function checkHealth(): Promise<Health> {
@@ -45,8 +45,30 @@ export async function checkHealth(): Promise<Health> {
     return { ok: false, authDriver: auth, dataDriver: "postgres", problem: "drivers_disagree" };
   }
 
-  if (data !== "postgres")
+  const production = process.env.NODE_ENV === "production";
+
+  if (data !== "postgres") {
+    /**
+     * In production the fallback store is not a mode, it is the fault. With no `DATA_DRIVER` the
+     * app picks the **file** store (`src/db/store.ts`), which writes a JSON document to disk — and a
+     * serverless filesystem is read-only outside /tmp, so the first write throws and every request
+     * that touches data answers 500 while static pages keep rendering. That is precisely how the
+     * first deploy of this app behaved, with no environment variables set at all.
+     */
+    if (production)
+      return {
+        ok: false,
+        authDriver: auth,
+        dataDriver: data,
+        problem: "store_driver_in_production",
+      };
     return { ok: true, authDriver: auth, dataDriver: data, database: "not used" };
+  }
+
+  // Postgres with demo auth cannot work either; `dataBackend` throws for it, so this is belt and
+  // braces for a future where it stops throwing.
+  if (production && auth !== "supabase")
+    return { ok: false, authDriver: auth, dataDriver: data, problem: "demo_auth_in_production" };
 
   try {
     const rows = await adminDb().execute<{ n: number }>(

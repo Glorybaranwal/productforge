@@ -1515,5 +1515,16 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **4 cases, and the one that matters reproduces the outage exactly** — `DATA_DRIVER=postgres` with
     `AUTH_DRIVER=demo` gives 503 and `problem: "drivers_disagree"` — plus an invalid `AUTH_DRIVER`, the store
     driver, and an assertion that no secret or connection string appears in the body.
-  - **The fix to the deployment itself is the owner's:** set both `NEXT_PUBLIC_SUPABASE_*` values in Vercel's
-    **Production** environment and redeploy, since a rebuild is what inlines them.
+  - **The fix to the deployment itself is the owner's:** the Vercel project has **no environment variables at
+    all** (read from its settings on 17 December), so every variable in "Production variables" has to be added
+    and the site deployed again.
+  - *2026-12-17:* **the first diagnosis was right about the symptom and wrong about the mechanism, and the
+    health route was wrong with it.** With *no* variables, `DATA_DRIVER` is unset, so `dataBackend()` never
+    reaches its throw — it returns `store`, and `defaultStore()` picks the **file** driver outside tests
+    (`src/db/store.ts:21`). A serverless filesystem is read-only outside `/tmp`, so the first write in
+    `ensureWorkspace` throws EROFS and every data-touching request answers the masked 500, while `/` renders.
+    The phantom session is the same root cause: no Supabase variables means `authDriver` reads `demo`.
+  - **So the route would have called the broken deployment healthy** — `dataDriver: "store"` was a 200. In
+    production the fallback store *is* the fault, and it now answers 503 with
+    `problem: "store_driver_in_production"`. The case is pinned by a test that sets no variables at all under
+    `NODE_ENV=production`, which is the deployment as it stands.

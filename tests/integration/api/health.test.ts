@@ -44,10 +44,26 @@ beforeEach(() => {
 });
 
 describe("PF-128: GET /api/health", () => {
-  it("is healthy on the store driver, and says the database is not in use", async () => {
-    const { status, body } = await withEnv({ DATA_DRIVER: undefined }, get);
+  it("is healthy on the store driver outside production", async () => {
+    const { status, body } = await withEnv({ DATA_DRIVER: undefined, NODE_ENV: "test" }, get);
     expect(status).toBe(200);
     expect(body).toMatchObject({ ok: true, dataDriver: "store", database: "not used" });
+  });
+
+  it("calls the same store driver a fault in production, which is what the first deploy was", async () => {
+    // No environment variables at all: `authDriver` reads demo and the data layer falls back to the
+    // FILE store, which cannot write on a serverless filesystem. Static pages render; everything
+    // that touches data answers 500. An earlier version of this route called that healthy.
+    const { status, body } = await withEnv(
+      { DATA_DRIVER: undefined, AUTH_DRIVER: undefined, NODE_ENV: "production" },
+      get,
+    );
+    expect(status).toBe(503);
+    expect(body).toMatchObject({
+      ok: false,
+      dataDriver: "store",
+      problem: "store_driver_in_production",
+    });
   });
 
   it("names the mismatch that took the deployment down, rather than a 500", async () => {
