@@ -16,7 +16,9 @@ export function dataBackend(env: Env = process.env): DataBackend {
   if (env.DATA_DRIVER !== "postgres") return "store";
   // RLS needs a real Supabase user; demo mode's user doesn't exist in auth.users.
   if (authDriver(env) !== "supabase") {
-    throw new Error("DATA_DRIVER=postgres needs Supabase sign-in (ADR-021): unset AUTH_DRIVER=demo");
+    throw new Error(
+      "DATA_DRIVER=postgres needs Supabase sign-in (ADR-021): unset AUTH_DRIVER=demo",
+    );
   }
   return "postgres";
 }

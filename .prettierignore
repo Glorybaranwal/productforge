@@ -12,3 +12,7 @@ tests/ai-evals/reports
 
 # Drizzle writes the migration snapshots and journal; keep them exactly as generated.
 src/db/migrations/meta/
+
+# Prettier cannot settle on a formatting for this page: each --write changes it again. It is a
+# hand-written static demo page, so leave it as authored (PF-126).
+demo-deploy/index.html

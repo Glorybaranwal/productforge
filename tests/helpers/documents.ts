@@ -1,7 +1,6 @@
 /** Small real PDF and .docx files built in memory, for upload tests (PF-023). */
 import { deflateRawSync } from "node:zlib";
 
-
 /** A one-page-per-entry PDF whose pages show `lines` as text. */
 export function makePdf(pages: string[]): Uint8Array {
   const objects: string[] = [];
@@ -82,7 +81,12 @@ export function makeZip(
       ...u16(0),
       ...u16(0),
     );
-    central.push(...u32(crc), ...u32(compressed.length), ...u32(declared), ...u16(nameBytes.length));
+    central.push(
+      ...u32(crc),
+      ...u32(compressed.length),
+      ...u32(declared),
+      ...u16(nameBytes.length),
+    );
     central.push(
       ...u16(0),
       ...u16(0),

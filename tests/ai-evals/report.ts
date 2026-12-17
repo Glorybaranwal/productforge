@@ -159,7 +159,9 @@ function prdMetricRows(summary: EvalSummary): string[] {
       "Needs the PRD stage and wall-clock timing; this harness records tokens, not latency",
     ],
   ];
-  return rows.map(([metric, target, result, where]) => `| ${metric} | ${target} | ${result} | ${where} |`);
+  return rows.map(
+    ([metric, target, result, where]) => `| ${metric} | ${target} | ${result} | ${where} |`,
+  );
 }
 
 export function renderReport(

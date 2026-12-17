@@ -127,7 +127,9 @@ describe("the export's edges", () => {
     await transact((state) => {
       for (const s of state.stories) if (s.projectId === projectId) s.status = "DRAFT";
     });
-    await expect(exportJira(ctx, projectId, { format: "csv" })).rejects.toThrow(/approve at least/i);
+    await expect(exportJira(ctx, projectId, { format: "csv" })).rejects.toThrow(
+      /approve at least/i,
+    );
   });
 
   it("carries a hostile epic key into one cell, not into the file's shape (PF-054)", async () => {

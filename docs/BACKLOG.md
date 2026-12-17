@@ -1463,7 +1463,8 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Left:** no UI beyond the matrix warning, and nothing re-embeds a story approved before 0019, so a
     duplicate is only found among stories approved from here on.
 
-- [ ] **PF-126 — `pnpm format:check` fails on a clean checkout** · M0 Platform · Depends on: —
+- [x] **PF-126 — `pnpm format:check` fails on a clean checkout** · M0 Platform · branch `m0-format`
+      (stacked on `m1-csv-pinned`) · Depends on: —
   - Six files have drifted out of Prettier's style on `main`: `demo-deploy/index.html`,
     `src/lib/data-backend.ts`, `tests/ai-evals/report.ts`, `tests/helpers/documents.ts`,
     `tests/integration/exports/jira-csv-attacks.test.ts`, `tests/unit/db/ssl.test.ts`. None is a formatting
@@ -1477,6 +1478,12 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Done when:** `pnpm format` has been run once on those six files, `pnpm format:check` is clean, and CI
     runs it beside `lint` so the next drift fails a PR rather than accumulating. One command and a CI line;
     kept out of this branch because six unrelated files do not belong in a PR about the database.
+  - *2026-12-17:* **done, on its own branch stacked on `m1-csv-pinned`** — five files reformatted (4 to 8 lines
+    each), `pnpm format:check` clean, and `pnpm format:check` added to `ci.yml` beside `pnpm lint`.
+  - **The sixth file is ignored, not formatted:** `demo-deploy/index.html` is **unstable** under Prettier —
+    every `--write` changes it again, and the first one was a 3,176-line diff. It is a hand-written static
+    page, so it joins `*.md` and Drizzle's `meta/` in `.prettierignore` rather than being fought. Checked by
+    writing it twice and comparing, not assumed.
 
 - [x] **PF-127 — A migration's timestamp is immutable once applied** · M0 Platform · branch
   `m1-csv-pinned` · Depends on: —

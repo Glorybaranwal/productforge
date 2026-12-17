@@ -32,6 +32,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      # PF-126: nothing enforced this, so six files had drifted out of style and
+      # `pnpm format` could not be run without an unrelated diff.
+      - run: pnpm format:check
       - run: pnpm typecheck
       # Unit + integration, including the RLS, grants and data-isolation tests on PGlite (no secrets needed).
       - run: pnpm test
