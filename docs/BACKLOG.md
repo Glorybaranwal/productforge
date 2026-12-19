@@ -1528,3 +1528,24 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     production the fallback store *is* the fault, and it now answers 503 with
     `problem: "store_driver_in_production"`. The case is pinned by a test that sets no variables at all under
     `NODE_ENV=production`, which is the deployment as it stands.
+
+- [x] **PF-129 — Two Vercel projects, and a diagnosis read off the wrong one** · M0 Platform · branch
+  `m0-deploy-git-step` · Depends on: —
+  - **The mistake, first.** Chasing the production 500 I opened
+    `vercel.com/glorybaranwals-projects/productforge/settings/git`, read "This Project is not connected to a Git
+    repository" and "No Environment Variables Added", and concluded the site had never been wired up. The live
+    site is **`productforge-l5ep`**. The project I audited is a **stale duplicate**, one path segment away with
+    an identical settings page. The owner caught it with a screenshot.
+  - **What is actually true of `productforge-l5ep`:** connected to `Glorybaranwal/productforge` since
+    20 November, and it builds every push — deployments exist for `202fc44`, `4eb4eb7`, `b290b88`, `bae7630`
+    and `1a1b707`. Git was never the problem.
+  - **What survives from PF-128, unchanged:** the live project has **no environment variables either**, so every
+    build runs with `authDriver` reading `demo` and the data layer on the **file** store, which cannot write on
+    a serverless filesystem — 500 on every signed-in page while `/` renders.
+  - **`/api/health` 404s for a different reason than I gave:** PR #39 merged `894e5cb`, an older snapshot, so
+    PF-125, PF-127 and PF-128 are pushed but not on `main`. The route is missing from the live build because it
+    is missing from `main`.
+  - **Done:** `DEPLOY.md` gains a step 0 naming both projects and which one is the site, and the smoke test's
+    404 row now says to check which commit is live rather than blaming the Git connection.
+  - **The lesson, corrected:** check that you are reading the project that serves the domain before reasoning
+    about anything else. Two rounds of careful reasoning went into a page belonging to something else.
