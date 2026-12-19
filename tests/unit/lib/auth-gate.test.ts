@@ -28,6 +28,9 @@ describe("gate (PF-013)", () => {
   });
 
   it("answers signed-out API calls with 401 instead of a redirect", () => {
+    // PF-128: /api/health is the exception, and it has to stay one — it is the only way to ask a
+    // deployment what is wrong when nobody can sign in to look.
+    expect(gate(at("/api/health"), false)).toEqual({ kind: "next" });
     expect(gate(at("/api/projects"), false)).toEqual({ kind: "unauthorized" });
     expect(gate(at("/api"), false)).toEqual({ kind: "unauthorized" });
   });

@@ -22,6 +22,10 @@ const under = (pathname: string, prefix: string) =>
  */
 export function gate(url: { pathname: string; search: string }, signedIn: boolean): GateDecision {
   const { pathname, search } = url;
+  // PF-128: the deployment smoke test has to answer when signing in is the thing that is broken, so
+  // it is the one /api path the gate lets through signed out. It reports driver names, whether the
+  // database answers and a migration count — no data, no secrets.
+  if (pathname === "/api/health") return NEXT;
   if (under(pathname, "/api")) return signedIn ? NEXT : { kind: "unauthorized" };
   if (under(pathname, HOME_PATH)) {
     if (signedIn) return NEXT;

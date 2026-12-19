@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { confirmGate, createProject, resolveAllQuestions, throughGate1 } from "./helpers";
+import {
+  confirmGate,
+  createProject,
+  discoveryRunFinished,
+  resolveAllQuestions,
+  throughGate1,
+} from "./helpers";
 
 test.describe("J3 · clarify, then Gate 1", () => {
   test("answers feed back into the requirements, and Gate 1 freezes them", async ({ page }) => {
@@ -9,7 +15,8 @@ test.describe("J3 · clarify, then Gate 1", () => {
     await page.getByRole("button", { name: "Use a sample brief" }).click();
     await page.getByRole("button", { name: "Add notes" }).click();
     await page.getByRole("button", { name: "Run discovery" }).click();
-    await expect(page.getByTestId("latest-run")).toBeVisible({ timeout: 60_000 });
+    await discoveryRunFinished(page, projectUrl, 1);
+    await expect(page.getByTestId("latest-run")).toBeVisible();
 
     const projectId = projectUrl.split("/").pop();
     const countRequirements = async () => {
@@ -24,10 +31,13 @@ test.describe("J3 · clarify, then Gate 1", () => {
     await expect(page.getByRole("button", { name: "Confirm requirements" })).toHaveCount(0);
 
     await resolveAllQuestions(page);
+    await expect(page.getByText(/not applied yet/)).toBeVisible();
     await page.getByRole("button", { name: "Re-run with answers" }).click();
-    await expect(page.getByText(/not applied yet/)).toHaveCount(0, { timeout: 60_000 });
+    await discoveryRunFinished(page, projectUrl, 2);
+    await expect(page.getByText(/not applied yet/)).toHaveCount(0);
 
-    // What the answers were for: the second run knows more than the first.
+    // The answers were applied without losing what the first run found. Deliberately `>=`: a second
+    // run may consolidate two requirements into one, so a higher count is not the promise.
     expect(await countRequirements()).toBeGreaterThanOrEqual(firstRun);
 
     // A re-run can raise questions of its own, so drain the list again before confirming.

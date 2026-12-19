@@ -39,18 +39,51 @@ export async function resolveAllQuestions(page: Page): Promise<number> {
   }
 }
 
+/**
+ * Waits for the nth discovery run to finish, read from the API rather than from the page.
+ *
+ * Nothing on the page can carry this. While a run goes, the "not applied yet" banner is swapped for
+ * the progress line, so waiting for that banner to go is satisfied the moment the run *starts*; and
+ * the run-log line still reads the previous run's "succeeded" until it re-renders. Either one lets a
+ * spec carry on mid-run and then click a button the product correctly refuses.
+ */
+export async function discoveryRunFinished(
+  page: Page,
+  projectUrl: string,
+  count: number,
+): Promise<void> {
+  const projectId = projectUrl.split("/").pop();
+  await expect
+    .poll(
+      async () => {
+        const res = await page.request.get(`/api/projects/${projectId}/discovery`);
+        const body = (await res.json()) as {
+          discovery: { runCount: number } | null;
+          latestRun: { status: string } | null;
+        };
+        return `${body.discovery?.runCount ?? 0}:${body.latestRun?.status ?? "none"}`;
+      },
+      { timeout: 60_000, intervals: [250] },
+    )
+    .toBe(`${count}:succeeded`);
+}
+
 /** J3: project → sources → discovery → answers applied → Gate 1 confirmed. */
 export async function throughGate1(page: Page, projectUrl: string): Promise<void> {
   await page.goto(`${projectUrl}/discovery`);
   await page.getByRole("button", { name: "Use a sample brief" }).click();
   await page.getByRole("button", { name: "Add notes" }).click();
   await page.getByRole("button", { name: "Run discovery" }).click();
-  await expect(page.getByTestId("latest-run")).toBeVisible({ timeout: 60_000 });
+  await discoveryRunFinished(page, projectUrl, 1);
+  await expect(page.getByTestId("latest-run")).toBeVisible();
 
   await resolveAllQuestions(page);
-  // The product refuses to confirm while answers are unapplied, and says so.
+  // The product refuses to confirm while answers are unapplied, and says so. Assert the banner is
+  // there before re-running: it is the precondition, and without it the check below is vacuous.
+  await expect(page.getByText(/not applied yet/)).toBeVisible();
   await page.getByRole("button", { name: "Re-run with answers" }).click();
-  await expect(page.getByText(/not applied yet/)).toHaveCount(0, { timeout: 60_000 });
+  await discoveryRunFinished(page, projectUrl, 2);
+  await expect(page.getByText(/not applied yet/)).toHaveCount(0);
   await resolveAllQuestions(page);
 
   await page.getByRole("button", { name: "Confirm requirements" }).click();

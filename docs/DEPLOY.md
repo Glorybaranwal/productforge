@@ -158,6 +158,20 @@ Both redirect URLs must still be in **Authentication → URL Configuration → R
 
 Do these steps in this order.
 
+**Step 0 — make sure you are looking at the right project.** There are two Vercel projects in this account:
+
+| Project | What it is |
+| --- | --- |
+| **`productforge-l5ep`** | **The live site.** Connected to `Glorybaranwal/productforge` since 20 November; every push builds. |
+| `productforge` | A stale duplicate. Not connected to any repository, no variables, one Production build from 20 November off `pf-016-done`. Nothing deploys from it and nothing should be configured in it. |
+
+Their settings pages are identical and sit one path segment apart, so check the breadcrumb before changing
+anything. On 19 December a whole diagnosis was built on the wrong one — "no Git connection, no variables" was
+read off `productforge` while the live project was connected and deploying all along.
+
+Then confirm two things in `productforge-l5ep`: Settings → Git names the repository, and Deployments shows a
+**Production** build whose commit is on `main`. A preview build of a branch is not the site.
+
 1. Merge the open `m0-platform` pull request into `main`.
 2. On your computer, run `corepack pnpm db:migrate`, then `corepack pnpm db:check`, then `corepack pnpm db:audit`.
    All three must succeed before you go on. `db:audit` is the one that proves no table can be read without a policy.
@@ -185,6 +199,7 @@ Anything else names the fault:
 | --- | --- |
 | `"problem":"drivers_disagree"` (503) | `DATA_DRIVER=postgres` with `authDriver` reading `demo` — the two `NEXT_PUBLIC_SUPABASE_*` values were missing **when the site was built**. Set them in the Production environment and **deploy again**: they are inlined at build time, so adding them without a rebuild changes nothing. This is what took the first deploy down: every signed-in page answered 500 and only the platform log said why. |
 | `"authDriver":"invalid"` (503) | `AUTH_DRIVER` is set to something other than `supabase` or `demo`. Unset it and let the Supabase variables decide. |
+| **404, not JSON** | The live deployment is older than this route. Check *which commit* is live: Deployments → the Production build → its commit, and whether that commit is on `main`. A merge that took an older snapshot of a branch leaves `main`, and so the site, without code you have already pushed. |
 | `"problem":"store_driver_in_production"` (503) | **Nothing is configured.** With no `DATA_DRIVER` the app falls back to the *file* store, which writes a JSON document to disk — and a serverless filesystem is read-only outside `/tmp`, so the first write throws and every page that touches data answers 500 while `/` keeps rendering. Add the variables in step "Production variables" and deploy again. This is exactly how the first deploy of this app behaved: the Vercel project had no environment variables at all. |
 | `"database":"down"` with `"code":"42P01"` (503) | The database answers but holds no migrations — run `pnpm db:migrate` against **that** database, not a local one. |
 | `"database":"down"` with another code or none | `DATABASE_URL`, the pooler host, or `DATABASE_CA_CERT` is wrong. The code is a Postgres SQLSTATE. |
