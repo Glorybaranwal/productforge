@@ -6,6 +6,7 @@ import { recordAudit } from "@/src/modules/audit/service";
 import type { WorkspaceContext } from "@/src/modules/workspaces/schema";
 
 import { audit, current, edited, refreshEpics, requireDraft } from "./access";
+import { embeddingsFor } from "./embedding";
 import { backlogRepository } from "./repository";
 import { StoryRejection, type Story } from "./schema";
 import { loadBacklog, requireGate2, storyChecks } from "./state";
@@ -24,11 +25,13 @@ export async function approveStory(ctx: WorkspaceContext, storyId: string): Prom
   );
   if (blockers.length) throw new AppError("CONFLICT", blockers.join(". "), blockers);
   const at = nowIso();
+  const embedding = (await embeddingsFor([story])).get(story.id);
   const approved = await backlogRepository.setStatus(ctx, storyId, ["DRAFT"], {
     status: "APPROVED",
     approvedBy: ctx.session.name,
     approvedAt: at,
     updatedAt: at,
+    ...(embedding ? { embedding } : {}),
   });
   if (!approved) throw new AppError("CONFLICT", "This story can no longer be approved");
   await audit(ctx, story, "story.approved");
@@ -56,13 +59,16 @@ export async function approveReadyStories(
       ).blockers.length === 0,
   );
   const at = nowIso();
+  const embeddings = await embeddingsFor(ready); // one call for the batch, not one per story
   const approved: string[] = [];
   for (const s of ready) {
+    const embedding = embeddings.get(s.id);
     const done = await backlogRepository.setStatus(ctx, s.id, ["DRAFT"], {
       status: "APPROVED",
       approvedBy: ctx.session.name,
       approvedAt: at,
       updatedAt: at,
+      ...(embedding ? { embedding } : {}),
     });
     if (done) approved.push(s.code);
   }

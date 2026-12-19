@@ -100,6 +100,12 @@ export const Story = StoryFields.extend({
   createdBy: z.string(),
   approvedBy: z.string().nullable(),
   approvedAt: z.iso.datetime().nullable(),
+  /**
+   * The story's embedding, written at approval for duplicate detection (PF-125). Optional rather
+   * than nullable-and-required so that nothing which builds a story row has to know about it: a
+   * story from before 0019, or one approved while no provider offered embeddings, simply has none.
+   */
+  embedding: z.array(z.number()).nullable().optional(),
 });
 export type Story = z.infer<typeof Story>;
 

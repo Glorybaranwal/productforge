@@ -32,6 +32,12 @@ export interface LLMClient {
   readonly provider: string;
   readonly model: string;
   generateStructured<T extends z.ZodType>(request: StructuredRequest<T>): Promise<StructuredResult>;
+  /**
+   * Embeddings for similarity, one vector per text in the same order (PF-125). Optional on purpose:
+   * a provider without it means duplicate detection is simply off, never an error, and every stub
+   * client in the suites keeps compiling.
+   */
+  embed?(texts: string[]): Promise<number[][]>;
 }
 
 export class LLMError extends Error {

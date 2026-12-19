@@ -73,6 +73,7 @@ export type GapKind =
   | "no_criteria"
   | "no_tasks"
   | "stale_story"
+  | "duplicate_story"
   | "not_in_prd"
   | "waiting";
 

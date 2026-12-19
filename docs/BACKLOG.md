@@ -1419,8 +1419,8 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
     rls-grants 4/4, rls-writes 58/58, rls 8/8, rls-members 5/5, provenance 6/6, repositories 7/7.
   - **Needs the owner:** `pnpm db:migrate` for 0018, then `pnpm db:state` should show both probes at 0.
 
-- [ ] **PF-125 — Duplicate story detection** · Module 6 (intelligence) · Depends on: PF-064, PF-063
-      *(Release: Later — the last component on the Modules sheet with no code behind it)*
+- [x] **PF-125 — Duplicate story detection** · Module 6 (intelligence) · branch `m1-csv-pinned` ·
+      Depends on: — *(Release: Later — the last component on the Modules sheet with no code behind it)*
   - The Modules sheet has carried "Duplicate detection · Story similarity with pgvector embeddings · Later"
     since the plan was written, and it is the only row there that has never had a task. Filed now so it is
     tracked rather than remembered: nothing in `src/` mentions embeddings, pgvector or similarity.
@@ -1437,3 +1437,115 @@ signed-in user so RLS applies, with PGlite tests of the real services. Order fol
   - **Done when:** two near-identical approved stories in one project produce one warning naming both codes;
     an unrelated story produces none; the threshold is in env with its default recorded in an ADR; and the
     embedding call is behind `src/ai/llm-client.ts` like every other model call (CLAUDE.md §7.1).
+  - *2026-12-13:* **built, and smaller than the plan.** ADR-055 records the four decisions: no pgvector (a
+    project compares tens of vectors, and ordinary rows keep the code identical on the memory driver, so the
+    demo and every suite run the real path); embedded at **approval**, so reading the matrix never calls a
+    model and a frozen row's vector never goes stale; `LLMClient.embed` **optional** and the write **best
+    effort**, because approval is the human action the product exists for and must not wait on a model; and
+    the threshold measured rather than guessed.
+  - **The measurement is the part worth keeping:** on the demo backlog the closest pair of genuinely
+    *different* stories scores **0.906**, so the 0.9 default I first wrote would have cried duplicate over
+    honest work. It is 0.95, `STORY_DUPLICATE_THRESHOLD` overrides it, and a calibration case prints the
+    number so it can be re-measured against a real embedding model.
+  - **Found while testing my own code:** one gap per pair meant a backlog generated twice produced pairs by
+    the thousand — 200 such stories is 19,900 — burying the blockers above them. Capped at five plus a count.
+  - 17 new cases: 10 unit over the arithmetic (including vectors of different lengths, which is what a
+    provider switch leaves behind, and a story with no embedding being *skipped* rather than scored 0) and 7
+    integration end-to-end (embedding written only at approval, the clean backlog staying silent, the
+    duplicate reported as a `warning` last in the list, the cap, approval surviving a **broken** embedder,
+    and a provider with no `embed` method at all).
+  - **Red-checked:** stop writing the embedding at approval and three cases fail; drop the matrix mapping and
+    only the matrix case fails. Regression sweep green: api/traceability 5/5, incomplete 4/4, cross-workspace
+    6/6, scale 2/2, invariants 8/8, api/backlog 4/4, api/sprints 9/9, origin-metrics 2/2, release-notes 3/3,
+    jira-csv-attacks 8/8, and the RLS suites after 0019 (policy-grants 3/3, grants 4/4, writes 58/58).
+  - **Needs the owner:** `pnpm db:migrate` for **0019**, which adds `stories.embedding jsonb`. No grant is
+    needed — UPDATE on `stories` is table-level (ADR-023) — and PF-124's cross-check confirms it.
+  - **Left:** no UI beyond the matrix warning, and nothing re-embeds a story approved before 0019, so a
+    duplicate is only found among stories approved from here on.
+
+- [ ] **PF-126 — `pnpm format:check` fails on a clean checkout** · M0 Platform · Depends on: —
+  - Six files have drifted out of Prettier's style on `main`: `demo-deploy/index.html`,
+    `src/lib/data-backend.ts`, `tests/ai-evals/report.ts`, `tests/helpers/documents.ts`,
+    `tests/integration/exports/jira-csv-attacks.test.ts`, `tests/unit/db/ssl.test.ts`. None is a formatting
+    *error* — the code is fine — but `pnpm format:check` reports all six, so the script is useless as a gate
+    and nobody can run `pnpm format` without an unrelated diff.
+  - It drifted because nothing enforces it: `ci.yml` runs `lint`, `typecheck`, `test` and the client scan, and
+    never Prettier. That is also how it went unnoticed.
+  - **Found by walking into it:** `pnpm format` would have reformatted all 17 Drizzle snapshots too, because
+    `.prettierignore` did not cover `src/db/migrations/meta/`. That part is fixed here — Drizzle owns those
+    files and they are now ignored, like `*.md` already was.
+  - **Done when:** `pnpm format` has been run once on those six files, `pnpm format:check` is clean, and CI
+    runs it beside `lint` so the next drift fails a PR rather than accumulating. One command and a CI line;
+    kept out of this branch because six unrelated files do not belong in a PR about the database.
+
+- [x] **PF-127 — A migration's timestamp is immutable once applied** · M0 Platform · branch
+  `m1-csv-pinned` · Depends on: —
+  - **What happened:** the owner ran `pnpm db:migrate` after PF-124, so 0018 was applied with journal
+    timestamp `1797140989869`. The next turn restored Drizzle's files from the merge base to undo a Prettier
+    reformat, which rebuilt `_journal.json` and re-appended 0018 with a **new** timestamp. The next
+    `db:migrate` refused: "records 1 migration(s) this journal does not contain".
+  - **The guard worked** — that refusal is ADR-050's own check, and it stopped before touching anything — but
+    it fired on a production database, which is the wrong place to learn this.
+  - **Done:** 0018's entry is back to `1797140989869`, so 0019 alone is pending. And
+    `tests/unit/db/journal-timestamps.test.ts` pins every entry's `when` by tag, with ADR-050's deliberate
+    0014/0015 inversion encoded as the one exception. Adding a migration adds a line; changing an existing
+    line is the mistake.
+  - **Red-checked against the real thing:** set 0018's `when` back to the wrong value and the test fails
+    naming both numbers.
+  - **Second time in this class** (PR #23's renumbering was the first, ADR-050). The rule is now written
+    down: restoring a generated file is not an exemption, because the journal carries history, not schema.
+
+- [x] **PF-128 — A deployment that cannot say why it is broken** · M0 Platform · branch
+  `m1-csv-pinned` · Depends on: —
+  - **The outage:** the first production deploy answered **500 on every signed-in page** —
+    `/dashboard`, `/dashboard/projects/new`, `/api/projects` — while `/` rendered. The body was the masked
+    envelope, which `toErrorBody` only produces for a **non-`AppError`** throw, so the cause was never ours to
+    read: it went to the platform log and nowhere else.
+  - **Diagnosed by reading the path, not the logs** (which needed an account Claude could not reach):
+    `currentContext` meters first, and `checkRateLimit` **fails open** by design, so the counter was not it. The
+    next step is `dataBackend()`, which **throws a plain `Error`** when `DATA_DRIVER=postgres` meets an
+    `authDriver` of `demo` (ADR-021). `authDriver` returns `demo` whenever `AUTH_DRIVER` is unset **and** either
+    `NEXT_PUBLIC_SUPABASE_*` value is missing — and those are inlined **at build time**, which `DEPLOY.md`
+    already warned about. The giveaway: a browser pane that never signed in appeared to have a session, which
+    only demo auth does.
+  - **Done:** `GET /api/health`, unauthenticated because it must answer when authentication is what is broken.
+    It reports the two driver names, whether the database answers, how many migrations it records, and a
+    SQLSTATE on failure — no secrets, no table names, no error strings. 503 when unhealthy. `DEPLOY.md`'s smoke
+    test now starts there, with a table mapping each answer to its fix.
+  - **4 cases, and the one that matters reproduces the outage exactly** — `DATA_DRIVER=postgres` with
+    `AUTH_DRIVER=demo` gives 503 and `problem: "drivers_disagree"` — plus an invalid `AUTH_DRIVER`, the store
+    driver, and an assertion that no secret or connection string appears in the body.
+  - **The fix to the deployment itself is the owner's:** the Vercel project has **no environment variables at
+    all** (read from its settings on 17 December), so every variable in "Production variables" has to be added
+    and the site deployed again.
+  - *2026-12-17:* **the first diagnosis was right about the symptom and wrong about the mechanism, and the
+    health route was wrong with it.** With *no* variables, `DATA_DRIVER` is unset, so `dataBackend()` never
+    reaches its throw — it returns `store`, and `defaultStore()` picks the **file** driver outside tests
+    (`src/db/store.ts:21`). A serverless filesystem is read-only outside `/tmp`, so the first write in
+    `ensureWorkspace` throws EROFS and every data-touching request answers the masked 500, while `/` renders.
+    The phantom session is the same root cause: no Supabase variables means `authDriver` reads `demo`.
+  - **So the route would have called the broken deployment healthy** — `dataDriver: "store"` was a 200. In
+    production the fallback store *is* the fault, and it now answers 503 with
+    `problem: "store_driver_in_production"`. The case is pinned by a test that sets no variables at all under
+    `NODE_ENV=production`, which is the deployment as it stands.
+
+- [x] **PF-129 — Two Vercel projects, and a diagnosis read off the wrong one** · M0 Platform · branch
+  `m0-deploy-git-step` · Depends on: —
+  - **The mistake, first.** Chasing the production 500 I opened
+    `vercel.com/glorybaranwals-projects/productforge/settings/git`, read "This Project is not connected to a Git
+    repository" and "No Environment Variables Added", and concluded the site had never been wired up. The live
+    site is **`productforge-l5ep`**. The project I audited is a **stale duplicate**, one path segment away with
+    an identical settings page. The owner caught it with a screenshot.
+  - **What is actually true of `productforge-l5ep`:** connected to `Glorybaranwal/productforge` since
+    20 November, and it builds every push — deployments exist for `202fc44`, `4eb4eb7`, `b290b88`, `bae7630`
+    and `1a1b707`. Git was never the problem.
+  - **What survives from PF-128, unchanged:** the live project has **no environment variables either**, so every
+    build runs with `authDriver` reading `demo` and the data layer on the **file** store, which cannot write on
+    a serverless filesystem — 500 on every signed-in page while `/` renders.
+  - **`/api/health` 404s for a different reason than I gave:** PR #39 merged `894e5cb`, an older snapshot, so
+    PF-125, PF-127 and PF-128 are pushed but not on `main`. The route is missing from the live build because it
+    is missing from `main`.
+  - **Done:** `DEPLOY.md` gains a step 0 naming both projects and which one is the site, and the smoke test's
+    404 row now says to check which commit is live rather than blaming the Git connection.
+  - **The lesson, corrected:** check that you are reading the project that serves the domain before reasoning
+    about anything else. Two rounds of careful reasoning went into a page belonging to something else.

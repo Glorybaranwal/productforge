@@ -3,6 +3,8 @@ import { z } from "zod";
 import { LLMError, type LLMClient, type StructuredRequest, type StructuredResult } from "./types";
 
 const ENDPOINT = "https://api.openai.com/v1/responses";
+const EMBEDDING_ENDPOINT = "https://api.openai.com/v1/embeddings";
+const EMBEDDING_MODEL = "text-embedding-3-small";
 const DEFAULT_MODEL = "gpt-5-mini";
 const TIMEOUT_MS = 60_000;
 
@@ -49,13 +51,13 @@ export function createOpenAIClient(options: Options): LLMClient {
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   const retryDelayMs = options.retryDelayMs ?? 1_000;
 
-  async function call(body: unknown): Promise<ResponsesApiBody> {
+  async function call(body: unknown, url: string = ENDPOINT): Promise<ResponsesApiBody> {
     for (let attempt = 1; ; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       let response: Response;
       try {
-        response = await doFetch(ENDPOINT, {
+        response = await doFetch(url, {
           method: "POST",
           headers: {
             authorization: `Bearer ${options.apiKey}`,
@@ -97,6 +99,18 @@ export function createOpenAIClient(options: Options): LLMClient {
   return {
     provider: "openai",
     model,
+
+    /** Same retry, timeout and error handling as a generation call; a different endpoint (PF-125). */
+    async embed(texts) {
+      const body = (await call(
+        { model: EMBEDDING_MODEL, input: texts },
+        EMBEDDING_ENDPOINT,
+      )) as unknown as { data?: { embedding: number[] }[] };
+      const vectors = body.data?.map((d) => d.embedding) ?? [];
+      if (vectors.length !== texts.length)
+        throw new LLMError("The embeddings provider returned the wrong number of vectors");
+      return vectors;
+    },
     async generateStructured<T extends z.ZodType>(
       request: StructuredRequest<T>,
     ): Promise<StructuredResult> {
